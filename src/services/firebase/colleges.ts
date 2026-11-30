@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "./config";
 import type { College } from "../../types/college";
 
@@ -17,8 +17,13 @@ export async function createCollege(campusId: string, name: string): Promise<str
   return docRef.id;
 }
 
-export async function updateCollege(id: string, name: string): Promise<void> {
-  await updateDoc(doc(db, "colleges", id), { name });
+export async function getCollege(id: string): Promise<College | null> {
+  const snap = await getDoc(doc(db, "colleges", id));
+  return snap.exists() ? ({ id: snap.id, ...snap.data() } as College) : null;
+}
+
+export async function updateCollege(id: string, name: string, assignedStaffIds: string[]): Promise<void> {
+  await updateDoc(doc(db, "colleges", id), { name, assignedStaffIds });
 }
 
 export async function deleteCollege(id: string): Promise<void> {

@@ -15,6 +15,8 @@ import {
   SESSION_DURATION_LABEL,
 } from "../../services/firebase/bookings";
 import { computeLiveStatus } from "../../utils/counsellorStatus";
+import { visibleStaffForStudent } from "../../utils/collegeStaff";
+import { getCollege } from "../../services/firebase/colleges";
 import { listFeedbackForUser, createSessionFeedback } from "../../services/firebase/feedback";
 import { subscribeToNotifications } from "../../services/firebase/notifications";
 import { listSsiResultsForUser, submitSsiResult } from "../../services/firebase/ssiTest";
@@ -203,12 +205,13 @@ export function BookingSection({
 
   async function refresh() {
     if (!currentUser) return;
-    const [allBookableProfiles, userBookings, liveBookings, feedback, ssiResults] = await Promise.all([
+    const [allBookableProfiles, userBookings, liveBookings, feedback, ssiResults, college] = await Promise.all([
       listBookableProfiles(),
       listBookingsForUser(currentUser.uid),
       listScheduledBookings(),
       listFeedbackForUser(currentUser.uid).catch(() => []),
       listSsiResultsForUser(currentUser.uid).catch(() => []),
+      profile?.collegeId ? getCollege(profile.collegeId).catch(() => null) : Promise.resolve(null),
     ]);
     // listBookableProfiles() is platform-wide — narrow to staff the student
     // can actually book. A Counsellor is scoped to one college, so match on
@@ -216,12 +219,9 @@ export function BookingSection({
     // mandatory-but-meaningless field on their account, never used as a real
     // scope anywhere else in this app — see SsiCollegeResultsSection.tsx),
     // so match on campusId instead. createBooking enforces this identical
-    // rule server-side too.
-    setAllProfiles(
-      allBookableProfiles.filter((p) =>
-        p.role === "head" ? p.campusId === profile?.campusId : p.collegeId === profile?.collegeId,
-      ),
-    );
+    // rule server-side too. A college with staff assigned by an Admin/Super
+    // Admin shows exactly those (Primary first) instead.
+    setAllProfiles(visibleStaffForStudent(allBookableProfiles, college?.assignedStaffIds, profile));
     setBookings(userBookings);
     setScheduledBookings(liveBookings);
     setSubmittedFeedbackIds(new Set(feedback.map((f) => f.bookingId)));

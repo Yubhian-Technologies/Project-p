@@ -9,6 +9,8 @@ import {
 import { MyCounsellorCard } from "../../components/booking/MyCounsellorCard";
 import { ChatModal } from "../../components/chat/ChatModal";
 import { computeLiveStatus } from "../../utils/counsellorStatus";
+import { visibleStaffForStudent } from "../../utils/collegeStaff";
+import { getCollege } from "../../services/firebase/colleges";
 import { subscribeActiveLeavesToday } from "../../services/firebase/leaves";
 import type { LeaveRequest } from "../../types/leave";
 import type { UserProfile } from "../../types/user";
@@ -27,6 +29,7 @@ export function CampusCounsellorsSection({ onBookCounsellor }: CampusCounsellors
   const [scheduledBookings, setScheduledBookings] = useState<Booking[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [activeLeaves, setActiveLeaves] = useState<Record<string, LeaveRequest>>({});
+  const [assignedStaffIds, setAssignedStaffIds] = useState<string[] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [chatTarget, setChatTarget] = useState<Booking | null>(null);
 
@@ -35,12 +38,14 @@ export function CampusCounsellorsSection({ onBookCounsellor }: CampusCounsellors
     async function load() {
       setLoading(true);
       try {
-        const [p, b, mine] = await Promise.all([
+        const [p, b, mine, college] = await Promise.all([
           listBookableProfiles(),
           listScheduledBookings(),
           currentUser ? listBookingsForUser(currentUser.uid) : Promise.resolve([]),
+          profile?.collegeId ? getCollege(profile.collegeId).catch(() => null) : Promise.resolve(null),
         ]);
         if (cancelled) return;
+        setAssignedStaffIds(college?.assignedStaffIds);
         setProfiles(p);
         setScheduledBookings(b);
         setMyBookings(mine);
@@ -73,11 +78,15 @@ export function CampusCounsellorsSection({ onBookCounsellor }: CampusCounsellors
   // "Status: Inactive") are also hidden — that account can't sign in to
   // handle a session anymore, so it shouldn't be bookable or even visible
   // here at all.
-  const counsellorsAndHeads = profiles.filter((p) => {
-    if (p.role !== "counsellor" && p.role !== "head") return false;
-    if (p.active === false) return false;
-    return p.role === "head" ? p.campusId === profile?.campusId : p.collegeId === profile?.collegeId;
-  });
+  //
+  // When the student's college has staff assigned by an Admin/Super Admin
+  // (Primary, Secondary, + any added), only those are shown, in that order.
+  // Otherwise the default above applies.
+  const counsellorsAndHeads = visibleStaffForStudent(
+    profiles.filter((p) => p.active !== false),
+    assignedStaffIds,
+    profile,
+  );
 
   // The booking "Send Message" opens — the same chat room BookingSection's
   // own "Chat" button already uses, just reached from here instead. Prefers

@@ -27,6 +27,23 @@
   gap: 16px;
 }
 
+.campus-detail-section__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--neu-text-muted, #718096);
+}
+
+.campus-detail-section__slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.campus-detail-section__slot > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .campus-detail-section__field {
   display: flex;
   flex-direction: column;

@@ -456,15 +456,35 @@ export const emailOnEmergencySosDispatch = onDocumentCreated(
     if (!booking?.isEmergency) return;
 
     const bookingId = event.params.bookingId;
+    const campusId = booking.campusId as string | undefined;
+    if (!campusId) {
+      // Without a campus there's no one to scope the alert to — and the staff
+      // filter below would otherwise match every account that has no campus.
+      console.error("Crisis SOS booking has no campusId; no emails sent", bookingId);
+      return;
+    }
     const claimed = await claimEvent(bookingId, "emergency");
     if (!claimed) return;
 
     try {
       const db = getFirestore();
-      const campusId = booking.campusId as string | undefined;
-      const [intakeSnap, campusSnap, staffSnap] = await Promise.all([
-        db.collection("bookings").doc(bookingId).collection("private").doc("details").get(),
-        campusId ? db.collection("campuses").doc(campusId).get() : Promise.resolve(null),
+      const intakeRef = db.collection("bookings").doc(bookingId).collection("private").doc("details");
+
+      // The client creates the booking first and writes its private intake
+      // (name, WhatsApp, issue) right after — this trigger can fire in that
+      // gap, which used to send the alert with no name or phone number. Wait
+      // briefly for it; the student's profile below is the fallback.
+      let intakeSnap = await intakeRef.get();
+      for (let attempt = 0; attempt < 6 && !intakeSnap.exists; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        intakeSnap = await intakeRef.get();
+      }
+      const studentProfile = intakeSnap.exists
+        ? undefined
+        : (await db.collection("users").doc(booking.userId as string).get()).data();
+
+      const [campusSnap, staffSnap] = await Promise.all([
+        db.collection("campuses").doc(campusId).get(),
         // A single where("role","in",...) filter only needs Firestore's
         // automatic single-field index — combining it server-side with a
         // second where("campusId","==",...) would need a composite index
@@ -475,12 +495,13 @@ export const emailOnEmergencySosDispatch = onDocumentCreated(
       const intake = intakeSnap.data() ?? {};
       const campusName = (campusSnap?.data()?.name as string | undefined) || "your campus";
       const studentEmail = (booking.userEmail as string) || "";
-      const studentName = (intake.username as string) || studentEmail || "A student";
+      const studentName =
+        (intake.username as string) || (studentProfile?.displayName as string) || studentEmail || "A student";
 
       const email = buildEmergencySosEmail({
         studentName,
         studentEmail,
-        studentWhatsapp: (intake.whatsappNumber as string) || "",
+        studentWhatsapp: (intake.whatsappNumber as string) || (studentProfile?.whatsappNumber as string) || "",
         campusName,
         issue: (intake.issue as string) || "Crisis SOS — immediate assistance requested.",
         dispatchedAt: typeof booking.createdAt === "number" ? booking.createdAt : Date.now(),

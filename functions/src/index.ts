@@ -78,6 +78,33 @@ function canManageCampusLogin(
   return true;
 }
 
+// Keeps each college's student-facing staff list (colleges/{id}.assignedStaffIds)
+// in sync with a counsellor login's College field: a moved counsellor leaves the
+// old college's explicit list and joins the new college's — but only where a
+// list already exists; colleges still on the default need no entry.
+async function syncCollegeStaffLists(
+  uid: string,
+  oldCollegeId: string | undefined,
+  newCollegeId: string | undefined,
+): Promise<void> {
+  if (oldCollegeId === newCollegeId) return;
+
+  async function readIds(collegeId: string) {
+    const ref = db.collection("colleges").doc(collegeId);
+    const ids: unknown = (await ref.get()).data()?.assignedStaffIds;
+    return { ref, ids: Array.isArray(ids) ? (ids as string[]) : [] };
+  }
+
+  if (oldCollegeId) {
+    const { ref, ids } = await readIds(oldCollegeId);
+    if (ids.includes(uid)) await ref.update({ assignedStaffIds: ids.filter((id) => id !== uid) });
+  }
+  if (newCollegeId) {
+    const { ref, ids } = await readIds(newCollegeId);
+    if (ids.length > 0 && !ids.includes(uid)) await ref.update({ assignedStaffIds: [...ids, uid] });
+  }
+}
+
 interface DeleteCampusLoginRequest {
   uid: string;
 }
@@ -658,6 +685,11 @@ export const updateCampusLogin = onCall<UpdateCampusLoginRequest>(async (request
   });
 
   await db.collection("users").doc(uid).update({ displayName, email: normalizedEmail, role, collegeId, active: isActive });
+
+  // Heads aren't synced: their collegeId is meaningless (they're campus-scoped).
+  if (role === "counsellor") {
+    await syncCollegeStaffLists(uid, targetData?.collegeId, collegeId);
+  }
 
   return { success: true };
 });
@@ -1434,10 +1466,21 @@ export const createBooking = onCall<{
   // here, server-side, rather than trusted from the client's own data.campusId.
   const counsellorSnap = await db.collection("users").doc(data.counsellorId).get();
   const counsellorProfile = counsellorSnap.data();
+  // If the student's college has staff assigned by an Admin/Super Admin
+  // (colleges/{id}.assignedStaffIds), only those can be booked; otherwise the
+  // default above applies. Mirrors visibleStaffForStudent() in the client.
+  let assignedStaffIds: string[] = [];
+  if (typeof caller.collegeId === "string" && caller.collegeId) {
+    const collegeSnap = await db.collection("colleges").doc(caller.collegeId).get();
+    const raw = collegeSnap.data()?.assignedStaffIds;
+    if (Array.isArray(raw)) assignedStaffIds = raw.filter((id): id is string => typeof id === "string");
+  }
   const inScope = counsellorProfile
-    ? counsellorProfile.role === "head"
-      ? counsellorProfile.campusId === caller.campusId
-      : counsellorProfile.collegeId === caller.collegeId
+    ? assignedStaffIds.length > 0
+      ? assignedStaffIds.includes(data.counsellorId) && counsellorProfile.campusId === caller.campusId
+      : counsellorProfile.role === "head"
+        ? counsellorProfile.campusId === caller.campusId
+        : counsellorProfile.collegeId === caller.collegeId
     : false;
   if (
     !counsellorProfile ||
