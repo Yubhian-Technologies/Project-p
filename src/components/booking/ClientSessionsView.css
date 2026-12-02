@@ -1,0 +1,246 @@
+.client-sessions__list,
+.client-sessions__profile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.client-sessions__row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.client-sessions__identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.client-sessions__name,
+.client-sessions__meta {
+  margin: 0;
+}
+
+.client-sessions__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.client-sessions__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.client-sessions__count {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: rgba(30, 58, 138, 0.1);
+  color: #1E3A8A;
+  white-space: nowrap;
+}
+
+/* Round chevron badge — rotates when a session opens, and points right (via
+   the row's own rotation) as the "open this client" arrow. */
+.client-sessions__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(30, 58, 138, 0.08);
+  color: #1E3A8A;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease, color 0.25s ease;
+}
+
+.client-sessions__go {
+  display: inline-flex;
+  transform: rotate(-90deg);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.client-sessions__row {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+
+.client-sessions__row:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+.client-sessions__row:hover .client-sessions__go {
+  transform: rotate(-90deg) translate3d(0, 3px, 0);
+}
+
+.client-sessions__row:hover .client-sessions__chevron {
+  background: #1E3A8A;
+  color: #FFFFFF;
+}
+
+.client-sessions__summary-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.client-sessions__profile-name {
+  margin: 0;
+  font-size: 20px;
+  color: #0F172A;
+}
+
+.client-sessions__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px 24px;
+  margin: 16px 0 0;
+}
+
+.client-sessions__details dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748B;
+}
+
+.client-sessions__details dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+.client-sessions__history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.client-sessions__history-title {
+  margin: 0;
+  font-size: 16px;
+  color: #0F172A;
+}
+
+.client-sessions__session {
+  padding: 0 !important;
+  overflow: hidden;
+  transition: box-shadow 0.3s ease, background-color 0.3s ease;
+}
+
+.client-sessions__session--open {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.client-sessions__session-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.25s ease;
+}
+
+.client-sessions__session-toggle:hover {
+  background: rgba(30, 58, 138, 0.04);
+}
+
+.client-sessions__session-toggle:focus-visible {
+  outline: 2px solid #1E3A8A;
+  outline-offset: -2px;
+}
+
+.client-sessions__session-toggle:hover .client-sessions__chevron,
+.client-sessions__session--open .client-sessions__chevron {
+  background: #1E3A8A;
+  color: #FFFFFF;
+}
+
+.client-sessions__session--open .client-sessions__chevron {
+  transform: rotate(180deg);
+}
+
+/* Smooth height: animating grid rows 0fr → 1fr avoids measuring the content.
+   While closed the panel is also visibility:hidden (after the collapse
+   finishes) so its button can't be tabbed to. */
+.client-sessions__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.25s ease,
+    visibility 0s linear 0.4s;
+}
+
+.client-sessions__session--open .client-sessions__panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.client-sessions__panel-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.client-sessions__session-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 20px;
+  padding: 14px 0 18px;
+  border-top: 1px dashed rgba(30, 58, 138, 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .client-sessions__panel,
+  .client-sessions__chevron,
+  .client-sessions__row,
+  .client-sessions__go {
+    transition: none;
+  }
+}
+
+.client-sessions__label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E3A8A;
+}
+
+.client-sessions__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #0F172A;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+  .client-sessions__history-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

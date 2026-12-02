@@ -914,8 +914,8 @@ export async function importOfflineSession(
   counsellor: { uid: string; email: string; campusId?: string },
   row: OfflineSessionRow,
 ): Promise<string> {
-  const userId = syntheticClientId(row.clientEmail, row.whatsappNumber);
-  const userEmail = clientDisplayLabel(row.clientName, row.whatsappNumber);
+  const userId = row.clientUserId ?? syntheticClientId(row.clientEmail, row.whatsappNumber);
+  const userEmail = row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber);
 
   const docRef = await addDoc(bookingsCollection, {
     userId,
@@ -963,8 +963,8 @@ export async function createOfflineFollowUp(
 ): Promise<string> {
   const now = Date.now();
   const docRef = await addDoc(bookingsCollection, {
-    userId: syntheticClientId(row.clientEmail, row.whatsappNumber),
-    userEmail: clientDisplayLabel(row.clientName, row.whatsappNumber),
+    userId: row.clientUserId ?? syntheticClientId(row.clientEmail, row.whatsappNumber),
+    userEmail: row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber),
     counsellorId: counsellor.uid,
     counsellorEmail: counsellor.email,
     ...(counsellor.campusId ? { campusId: counsellor.campusId } : {}),

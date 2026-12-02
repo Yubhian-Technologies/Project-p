@@ -4,14 +4,20 @@ import { Button } from "../common/Button";
 import { Select } from "../common/Select";
 import { DateTimePicker } from "../common/DateTimePicker";
 import { StarRating } from "../common/StarRating";
-import { createOfflineFollowUp, importOfflineSession } from "../../services/firebase/bookings";
+import { createOfflineFollowUp, getBookingIntake, importOfflineSession } from "../../services/firebase/bookings";
 import { normalizeEmail } from "../../utils/offlineSessionImport";
 import type { OfflineSessionRow } from "../../utils/offlineSessionImport";
+import { sessionCountLabel } from "../../utils/clientSessions";
+import type { ExistingClient } from "../../utils/clientSessions";
+import { ClientNameField } from "./ClientNameField";
 import "./ImportSessionsModal.css";
 import "./AddSessionModal.css";
 
 interface AddSessionModalProps {
   counsellor: { uid: string; email: string; campusId?: string };
+  /** The counsellor's existing clients (offline clients and students they have
+      already seen), offered as name suggestions. */
+  existingClients?: ExistingClient[];
   onClose: () => void;
   onAdded: () => void;
 }
@@ -24,7 +30,7 @@ function toDateTimeLocalValue(epochMs: number): string {
 
 // Single-session counterpart to ImportSessionsModal: logs one offline session
 // straight into Completed, and optionally books the follow-up.
-export function AddSessionModal({ counsellor, onClose, onAdded }: AddSessionModalProps) {
+export function AddSessionModal({ counsellor, existingClients = [], onClose, onAdded }: AddSessionModalProps) {
   const [clientName, setClientName] = useState("");
   const [contact, setContact] = useState("");
   const [occupation, setOccupation] = useState<"student" | "professional">("student");
@@ -39,6 +45,10 @@ export function AddSessionModal({ counsellor, onClose, onAdded }: AddSessionModa
   const [followUpAt, setFollowUpAt] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Set when an existing client was picked from the suggestions; cleared as
+  // soon as the name is edited (that means a different/new client).
+  const [linkedClient, setLinkedClient] = useState<ExistingClient | null>(null);
+  const [loadingClient, setLoadingClient] = useState(false);
 
   const nowValue = toDateTimeLocalValue(Date.now());
   const sessionTime = sessionAt ? new Date(sessionAt).getTime() : NaN;
@@ -56,6 +66,31 @@ export function AddSessionModal({ counsellor, onClose, onAdded }: AddSessionModa
     (needsFollowUp === "no" || (!isNaN(followUpTime) && !followUpInPast)) &&
     !saving;
 
+  async function handlePickExisting(client: ExistingClient) {
+    setLinkedClient(client);
+    setClientName(client.name);
+    setLoadingClient(true);
+    try {
+      // Their saved details come from their most recent session; whatever is
+      // loaded stays editable for this session.
+      const intake = await getBookingIntake(client.latestBookingId);
+      if (intake) {
+        setContact(intake.whatsappNumber ?? "");
+        setOccupation(intake.occupation === "professional" ? "professional" : "student");
+        setIssue(intake.issue ?? "");
+      }
+    } catch (err) {
+      console.error("Failed to load client details", err);
+    } finally {
+      setLoadingClient(false);
+    }
+  }
+
+  function handleNameChange(text: string) {
+    setClientName(text);
+    if (linkedClient) setLinkedClient(null);
+  }
+
   async function handleSave() {
     setSaving(true);
     setError("");
@@ -71,6 +106,8 @@ export function AddSessionModal({ counsellor, onClose, onAdded }: AddSessionModa
       counsellorRating: counsellorRating || undefined,
       counsellorNote: note.trim() || undefined,
       clientEmail: normalizeEmail(contact) || undefined,
+      clientUserId: linkedClient?.userId,
+      clientUserEmail: linkedClient?.bookingLabel,
     };
     try {
       const bookingId = await importOfflineSession(counsellor, row);
@@ -91,7 +128,20 @@ export function AddSessionModal({ counsellor, onClose, onAdded }: AddSessionModa
       <div className="add-session-modal">
         <div className="add-session-modal__field">
           <label htmlFor="add-session-name">Client name *</label>
-          <input id="add-session-name" type="text" value={clientName} onChange={(e) => setClientName(e.target.value)} />
+          <ClientNameField
+            id="add-session-name"
+            value={clientName}
+            onChange={handleNameChange}
+            clients={existingClients}
+            onPickExisting={handlePickExisting}
+          />
+          {linkedClient && (
+            <p className="add-session-modal__hint">
+              {loadingClient
+                ? "Loading saved details…"
+                : `Existing client • ${sessionCountLabel(linkedClient.sessionCount)}. Saved details loaded — this session joins their record.`}
+            </p>
+          )}
         </div>
         <div className="add-session-modal__field">
           <label htmlFor="add-session-contact">WhatsApp / phone or email</label>

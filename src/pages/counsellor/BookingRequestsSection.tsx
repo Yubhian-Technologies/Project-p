@@ -39,6 +39,8 @@ import { Select } from "../../components/common/Select";
 import { RequestCard } from "../../components/booking/RequestCard";
 import { RequestDetailModal } from "../../components/booking/RequestDetailModal";
 import { SessionHistoryModal } from "../../components/booking/SessionHistoryModal";
+import { ClientSessionsView } from "../../components/booking/ClientSessionsView";
+import { groupSessionsByClient, listExistingClients } from "../../utils/clientSessions";
 import "./BookingRequestsSection.css";
 
 const AddSessionModal = lazy(() =>
@@ -129,6 +131,7 @@ export function BookingRequestsSection({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [completedFilterMonth, setCompletedFilterMonth] = useState(0);
   const [completedFilterYear, setCompletedFilterYear] = useState(0);
+  const [completedClientId, setCompletedClientId] = useState<string | null>(null);
   const [cancelledFilterMonth, setCancelledFilterMonth] = useState(0);
   const [cancelledFilterYear, setCancelledFilterYear] = useState(0);
   const [missedFilterMonth, setMissedFilterMonth] = useState(0);
@@ -303,6 +306,11 @@ export function BookingRequestsSection({
     return true;
   });
   const completedFiltersActive = completedFilterMonth !== 0 || completedFilterYear !== 0;
+  // One row per client; every count shown in the Completed tab is derived
+  // from the filtered sessions, so it follows the Month/Year filters.
+  const completedClients = groupSessionsByClient(filteredCompleted, completedDate);
+  const completedPeriodLabel =
+    `${completedFilterMonth ? MONTHS[completedFilterMonth - 1] : "All Months"}${completedFilterYear ? ` ${completedFilterYear}` : ""}`;
   const completedYears = yearsWithData(completed, completedDate);
   const filteredCancelled = cancelled.filter((b) => {
     if (!cancelledFilterMonth && !cancelledFilterYear) return true;
@@ -398,7 +406,7 @@ export function BookingRequestsSection({
 
       {activeTab === "completed" && (
         <>
-          {completed.length > 0 && (
+          {completed.length > 0 && !completedClientId && (
             <div className="booking-requests-section__filters">
               <div className="booking-requests-section__filter-field">
                 <label htmlFor="completed-filter-month">Month</label>
@@ -439,7 +447,7 @@ export function BookingRequestsSection({
                 </Button>
               )}
               <span className="booking-requests-section__filter-count">
-                {filteredCompleted.length} of {completed.length}
+                Total Clients: {completedClients.length}
               </span>
             </div>
           )}
@@ -447,7 +455,16 @@ export function BookingRequestsSection({
           {filteredCompleted.length === 0 ? (
             <p>{completed.length === 0 ? "No completed sessions yet." : "No sessions match the selected filters."}</p>
           ) : (
-            filteredCompleted.map((b) => <RequestCard key={b.id} booking={b} displayName={userNames.get(b.userId)} photoURL={userPhotos.get(b.userId)} onClick={() => setSelectedId(b.id)} />)
+            <ClientSessionsView
+              clients={completedClients}
+              selectedUserId={completedClientId}
+              onSelect={setCompletedClientId}
+              periodLabel={completedPeriodLabel}
+              dateOf={completedDate}
+              userNames={userNames}
+              userPhotos={userPhotos}
+              onOpenSession={setSelectedId}
+            />
           )}
         </>
       )}
@@ -701,6 +718,7 @@ export function BookingRequestsSection({
         <Suspense fallback={null}>
           <AddSessionModal
             counsellor={{ uid: currentUser.uid, email: profile?.email ?? "", campusId: profile?.campusId }}
+            existingClients={listExistingClients(bookings, userNames, userPhotos)}
             onClose={() => onAddSessionClose?.()}
             onAdded={refresh}
           />

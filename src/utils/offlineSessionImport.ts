@@ -51,6 +51,13 @@ export interface OfflineSessionRow {
   counsellorRating?: number;
   counsellorNote?: string;
   clientEmail?: string;
+  /** Set when the session is logged for an existing offline client picked from
+      Add Session's suggestions — it joins that client's record directly,
+      instead of deriving an id from the contact (which can be blank). */
+  clientUserId?: string;
+  /** The label to store as the booking's userEmail for that existing client
+      (an app student's email, or the offline client's name). */
+  clientUserEmail?: string;
 }
 
 const DEFAULT_DURATION_MINUTES = 90;
