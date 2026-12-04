@@ -32,7 +32,11 @@ export function MultiSelect({
   const controlRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const openRef = useRef(false);
-  openRef.current = open;
+  // Mirrors `open` for the document-level Escape handler below (which is
+  // registered once). Updated in an effect — refs shouldn't be written in render.
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {

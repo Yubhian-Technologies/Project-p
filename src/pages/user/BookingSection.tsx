@@ -233,7 +233,7 @@ export function BookingSection({
     refresh();
     const unsubLeaves = subscribeActiveLeavesToday(setActiveLeaves);
     return () => unsubLeaves();
-  }, [currentUser]);
+  }, [currentUser, profile?.collegeId, profile?.campusId]);
 
   // The bookings list above is a one-off fetch, not a live listener — so when
   // the counsellor/head accepts, schedules, or otherwise changes a booking on

@@ -12,14 +12,14 @@ import { ADMIN_SECTIONS, ADMIN_DESIGNATIONS } from "../../config/roles";
 import type { Campus } from "../../types/campus";
 import type { College } from "../../types/college";
 import type { AdminDesignation, AdminSectionId } from "../../types/user";
+import { ReportRecipientFields } from "./ReportRecipientFields";
 import {
   NO_REPORT_RECIPIENT,
-  ReportRecipientFields,
   reportRecipientAccessFields,
   reportRecipientIsIncomplete,
   reportRecipientValueFrom,
-} from "./ReportRecipientFields";
-import type { ReportRecipientValue } from "./ReportRecipientFields";
+} from "./reportRecipient";
+import type { ReportRecipientValue } from "./reportRecipient";
 import "./LoginsManagementSection.css";
 import "./AdminsManagementSection.css";
 

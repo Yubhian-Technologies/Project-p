@@ -59,7 +59,7 @@ export function CampusCounsellorsSection({ onBookCounsellor }: CampusCounsellors
       cancelled = true;
       unsubLeaves();
     };
-  }, [currentUser]);
+  }, [currentUser, profile?.collegeId]);
 
   if (loading) return null;
 
