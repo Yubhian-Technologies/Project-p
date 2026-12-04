@@ -37,9 +37,12 @@ export function MultiSelect({
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node;
-      if (!containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
-        setOpen(false);
-      }
+      if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      // Clicking this field's own label toggles the list (htmlFor -> the button),
+      // so it must not also count as an outside click, or the list closes and
+      // the label's click immediately reopens it.
+      if (id && (target as Element).closest?.<HTMLLabelElement>("label")?.htmlFor === id) return;
+      setOpen(false);
     }
     // Capture phase + stopPropagation: while the list is open, Escape only
     // closes the list. Otherwise the same keypress also reached the Modal's own
@@ -55,7 +58,7 @@ export function MultiSelect({
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, []);
+  }, [id]);
 
   useLayoutEffect(() => {
     if (!open) return;

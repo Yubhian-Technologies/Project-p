@@ -52,11 +52,16 @@ export function Select({ id, value, onChange, disabled, children }: SelectProps)
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
       if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      // The field's own <label htmlFor={id}> activates this button, so its click
+      // toggles the list. Treating its mousedown as an "outside" click closed the
+      // list and the label's click then reopened it — it could never be closed
+      // by clicking the label.
+      if (id && (target as Element).closest?.<HTMLLabelElement>("label")?.htmlFor === id) return;
       setOpen(false);
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [id]);
 
   // The menu is portaled to <body> with fixed positioning so a modal or card
   // with overflow clipping can never cut it off — it is placed against the

@@ -1,6 +1,6 @@
 .admins-management__section-checklist {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 12px 18px;
 }
 
@@ -65,7 +65,7 @@
   flex-direction: column;
   gap: 14px;
   margin-top: 10px;
-  padding: 16px;
+  padding: clamp(10px, 4vw, 16px);
   border-radius: 18px;
   background: rgba(30, 58, 138, 0.04);
   border: 1px solid rgba(30, 58, 138, 0.1);

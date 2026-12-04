@@ -152,6 +152,13 @@
   gap: 12px;
 }
 
+/* Inside a form the fields stack full-width, so the 180px minimum meant for the
+   filter bar must not apply — it stopped fields shrinking in a narrow window or
+   at high zoom, and they ran off the right edge of the modal and got clipped. */
+.logins-management__form .logins-management__field {
+  min-width: 0;
+}
+
 .logins-management__error {
   margin: 0;
   font-size: 12px;

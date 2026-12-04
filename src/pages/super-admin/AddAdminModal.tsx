@@ -13,6 +13,7 @@ import type { Campus } from "../../types/campus";
 import type { College } from "../../types/college";
 import type { AdminDesignation, AdminSectionId } from "../../types/user";
 import {
+  NO_REPORT_RECIPIENT,
   ReportRecipientFields,
   reportRecipientAccessFields,
   reportRecipientIsIncomplete,
@@ -86,6 +87,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
     const next = value as "" | AdminDesignation;
     setDesignation(next);
     if (next === "principal" || next === "vice-principal") {
+      setReportRecipient(NO_REPORT_RECIPIENT);
       setSections((prev) => prev.filter((s) => s !== "monthly-reports"));
     }
   }
@@ -106,7 +108,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
           scope,
           ...(designation ? { designation } : {}),
           ...(scope === "campuses" ? { campusIds, ...(collegeIds.length > 0 ? { collegeIds } : {}) } : {}),
-          ...reportRecipientAccessFields(reportRecipient),
+          ...reportRecipientAccessFields(effectiveReportRecipient),
           sections,
         },
       });
@@ -124,12 +126,16 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
     value: c.id,
     label: campusIds.length > 1 ? `${c.name} (${campusNameById.get(c.campusId) ?? "?"})` : c.name,
   }));
+  // Principal / Vice Principal receive their assigned colleges' reports by
+  // default, so the optional report-recipient setting never applies to them.
+  const effectiveReportRecipient = isPrincipalOrVp ? NO_REPORT_RECIPIENT : reportRecipient;
+
   // Why Save is unavailable, in plain words — shown under the button so a
   // disabled button is never a mystery. null = the form can be saved.
   const saveBlockedReason: string | null =
     scope === "campuses" && (campusIds.length === 0 || collegeIds.length === 0)
       ? "Under Access, pick at least one campus and one college."
-      : reportRecipientIsIncomplete(reportRecipient)
+      : reportRecipientIsIncomplete(effectiveReportRecipient)
         ? "Pick at least one campus and college to receive reports from, or untick “Can receive monthly reports”."
         : sections.length === 0
           ? "Tick at least one visible section."
@@ -228,7 +234,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
             )}
           </div>
         )}
-        <ReportRecipientFields idPrefix="add-admin" value={reportRecipient} onChange={setReportRecipient} />
+        <ReportRecipientFields idPrefix="add-admin" value={reportRecipient} onChange={setReportRecipient} automatic={isPrincipalOrVp} />
         <div className="logins-management__field">
           <span className="logins-management__label">Visible sections</span>
           <div className="admins-management__section-checklist">

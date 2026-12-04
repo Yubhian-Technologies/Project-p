@@ -33,15 +33,21 @@ export function reportRecipientIsIncomplete(value: ReportRecipientValue): boolea
   return value.enabled && value.collegeIds.length === 0;
 }
 
+/** The "nothing chosen" value — used when the option doesn't apply. */
+export const NO_REPORT_RECIPIENT: ReportRecipientValue = { enabled: false, campusIds: [], collegeIds: [] };
+
 interface ReportRecipientFieldsProps {
   idPrefix: string;
   value: ReportRecipientValue;
   onChange: (value: ReportRecipientValue) => void;
+  /** Principals / Vice Principals already receive the reports of the college(s)
+      they're assigned to, so the option is shown disabled instead of editable. */
+  automatic?: boolean;
 }
 
 /** "Can receive monthly reports" — independent of what the admin manages. Ticking
     it reveals a campus picker, then a college picker for those campuses. */
-export function ReportRecipientFields({ idPrefix, value, onChange }: ReportRecipientFieldsProps) {
+export function ReportRecipientFields({ idPrefix, value, onChange, automatic = false }: ReportRecipientFieldsProps) {
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [colleges, setColleges] = useState<College[]>([]);
 
@@ -77,12 +83,19 @@ export function ReportRecipientFields({ idPrefix, value, onChange }: ReportRecip
       <label className="admins-management__section-checkbox report-recipient__toggle">
         <input
           type="checkbox"
-          checked={value.enabled}
+          checked={!automatic && value.enabled}
+          disabled={automatic}
           onChange={(e) => onChange({ ...value, enabled: e.target.checked })}
         />
         Can receive monthly reports
       </label>
-      {value.enabled && (
+      {automatic && (
+        <p className="logins-management__hint">
+          Principals and Vice Principals automatically receive the reports of the college(s) they&apos;re assigned to
+          — nothing to set here.
+        </p>
+      )}
+      {!automatic && value.enabled && (
         // Its own tinted panel, so these pickers aren't mistaken for the
         // Access section's campus/college pickers above (which control what
         // the admin manages, not which reports they receive).
