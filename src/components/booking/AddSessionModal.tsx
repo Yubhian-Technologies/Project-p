@@ -4,8 +4,14 @@ import { Button } from "../common/Button";
 import { Select } from "../common/Select";
 import { DateTimePicker } from "../common/DateTimePicker";
 import { StarRating } from "../common/StarRating";
-import { createOfflineFollowUp, getBookingIntake, importOfflineSession } from "../../services/firebase/bookings";
-import { normalizeEmail } from "../../utils/offlineSessionImport";
+import {
+  assertNoDuplicateSession,
+  createOfflineFollowUp,
+  DuplicateSessionError,
+  getBookingIntake,
+  importOfflineSession,
+} from "../../services/firebase/bookings";
+import { clientDisplayLabel, normalizeEmail, syntheticClientId } from "../../utils/offlineSessionImport";
 import type { OfflineSessionRow } from "../../utils/offlineSessionImport";
 import { sessionCountLabel } from "../../utils/clientSessions";
 import type { ExistingClient } from "../../utils/clientSessions";
@@ -106,10 +112,19 @@ export function AddSessionModal({ counsellor, existingClients = [], onClose, onA
       counsellorRating: counsellorRating || undefined,
       counsellorNote: note.trim() || undefined,
       clientEmail: normalizeEmail(contact) || undefined,
-      clientUserId: linkedClient?.userId,
+      // One id for the session and its follow-up. Left to each call, a client
+      // with no contact got a different random id for the follow-up and showed
+      // up as two separate clients.
+      clientUserId: linkedClient?.userId ?? syntheticClientId(normalizeEmail(contact) || undefined, contact.trim()),
       clientUserEmail: linkedClient?.bookingLabel,
     };
     try {
+      // Check BOTH times before writing anything, so a duplicate follow-up time
+      // can't leave the main session saved while reporting a failure.
+      const label = row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber);
+      const client = { userId: row.clientUserId!, label };
+      await assertNoDuplicateSession(counsellor.uid, row.scheduledAt, client);
+      if (needsFollowUp === "yes") await assertNoDuplicateSession(counsellor.uid, followUpTime, client);
       const bookingId = await importOfflineSession(counsellor, row);
       if (needsFollowUp === "yes") {
         await createOfflineFollowUp(counsellor, row, bookingId, followUpTime);
@@ -118,7 +133,7 @@ export function AddSessionModal({ counsellor, existingClients = [], onClose, onA
       onClose();
     } catch (err) {
       console.error("Failed to add session", err);
-      setError("Couldn't save this session. Please try again.");
+      setError(err instanceof DuplicateSessionError ? err.message : "Couldn't save this session. Please try again.");
       setSaving(false);
     }
   }

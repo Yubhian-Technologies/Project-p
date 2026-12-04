@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import { useAcademicYear } from "../../hooks/useAcademicYear";
 import { listBookingsForCounsellor } from "../../services/firebase/bookings";
-import { listSsiCollegeResultsForCollege, type SsiCollegeResult } from "../../services/firebase/ssiCollegeResults";
+import { listSsiCollegeResultsForCounsellor, type SsiCollegeResult } from "../../services/firebase/ssiCollegeResults";
 import { listFeedbackForCounsellor } from "../../services/firebase/feedback";
 import type { Booking } from "../../types/booking";
 import type { SessionFeedback } from "../../types/feedback";
@@ -49,7 +49,7 @@ export function CounsellorTrends() {
     let active = true;
     Promise.all([
       listBookingsForCounsellor(currentUser.uid),
-      profile?.collegeId ? listSsiCollegeResultsForCollege(profile.collegeId) : Promise.resolve([]),
+      listSsiCollegeResultsForCounsellor(currentUser.uid, profile?.collegeId).then((r) => r.results),
       listFeedbackForCounsellor(currentUser.uid),
     ]).then(([myBookings, ssi, feedback]) => {
       if (!active) return;

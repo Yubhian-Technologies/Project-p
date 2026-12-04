@@ -34,6 +34,15 @@ service cloud.firestore {
         campusId in myProfile().headCampusIds;
     }
 
+    // True when the signed-in user is one of the counsellors/heads assigned to
+    // serve this college (colleges/{id}.assignedStaffIds, set in Edit college).
+    // Their own login can belong to a different college, so a check on
+    // myProfile().collegeId alone locks them out of the college they serve.
+    function isAssignedToCollege(collegeId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/colleges/$(collegeId)).data.get('assignedStaffIds', []);
+    }
+
     function isSelf(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -807,7 +816,8 @@ service cloud.firestore {
     match /ssi_college_results/{resultId} {
       allow read: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
-        (isRole('counsellor') && myProfile().collegeId == resource.data.collegeId) ||
+        (isRole('counsellor') &&
+          (myProfile().collegeId == resource.data.collegeId || isAssignedToCollege(resource.data.collegeId))) ||
         (isRole('head') && myProfile().campusId == resource.data.campusId) ||
         adminCanAccessCampus(resource.data.get('campusId', null))
       );
@@ -851,7 +861,8 @@ service cloud.firestore {
       // followed up on a check-in — never anything else about it, and never
       // Admin/Super Admin, who only ever sees aggregate analytics.
       allow update: if isSignedIn() &&
-                    ((isRole('counsellor') && myProfile().collegeId == resource.data.collegeId) ||
+                    ((isRole('counsellor') &&
+                        (myProfile().collegeId == resource.data.collegeId || isAssignedToCollege(resource.data.collegeId))) ||
                      (isRole('head') && myProfile().campusId == resource.data.campusId)) &&
                     request.resource.data.diff(resource.data).affectedKeys()
                       .hasOnly(['actionTaken', 'actionTakenBy', 'actionTakenAt']);

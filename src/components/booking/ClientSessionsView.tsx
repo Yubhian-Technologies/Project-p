@@ -215,6 +215,12 @@ function ClientProfile({
                   <p className="client-sessions__text">
                     {intake === undefined ? "Loading…" : intake?.summary?.trim() || "No summary was saved for this session."}
                   </p>
+                  {session.counsellorNoteOnUser && (
+                    <>
+                      <p className="client-sessions__label">Private note</p>
+                      <p className="client-sessions__text">{session.counsellorNoteOnUser}</p>
+                    </>
+                  )}
                   <Button type="button" variant="outlined" tabIndex={open ? 0 : -1} onClick={() => onOpenSession(session.id)}>
                     View full details
                   </Button>

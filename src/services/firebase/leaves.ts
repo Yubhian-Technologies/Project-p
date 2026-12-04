@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   query,
   setDoc,
@@ -174,6 +175,18 @@ export function subscribeLeavesForCampus(
       callback([]);
     },
   );
+}
+
+/**
+ * One-time read of a campus's approved leaves — for reports that need history
+ * (the live subscriptions above only serve the leave screens). A Head can read
+ * their own campus's leaves, so the query is pinned to campusId.
+ */
+export async function listApprovedLeavesForCampus(campusId: string): Promise<LeaveRequest[]> {
+  const snapshot = await getDocs(
+    query(collection(db, LEAVES_COLLECTION), where("campusId", "==", campusId), where("status", "==", "approved")),
+  );
+  return snapshot.docs.map((d) => d.data() as LeaveRequest);
 }
 
 /**

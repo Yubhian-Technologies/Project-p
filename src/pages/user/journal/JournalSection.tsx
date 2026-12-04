@@ -9,6 +9,8 @@ import {
   shareJournalEntry,
 } from "../../../services/firebase/journal";
 import { listBookableProfiles } from "../../../services/firebase/bookings";
+import { getCollege } from "../../../services/firebase/colleges";
+import { visibleStaffForStudent } from "../../../utils/collegeStaff";
 import { completeJournalEntry } from "../../../services/wellnessScore";
 import type { JournalEntry, SharedJournalEntry } from "../../../types/journalEntry";
 import type { UserProfile } from "../../../types/user";
@@ -42,18 +44,23 @@ export function JournalSection() {
     refresh();
   }, [currentUser]);
 
-  // The counsellor assigned to this student's own college, plus the campus
-  // Head — same scoping rule as "My Counsellor" (CampusCounsellorsSection):
-  // a Counsellor is matched by collegeId, a Head oversees the whole campus
-  // so is matched by campusId instead. Only needed for a student viewer, but
-  // harmless to skip fetching for the others.
+  // Who a student can share an entry with — exactly the people "My Counsellor"
+  // shows (CampusCounsellorsSection): the counsellors/heads assigned to their
+  // college in Edit college (Primary first), or, for a college with nobody
+  // assigned yet, its own counsellors plus the campus Head. Only needed for a
+  // student viewer, but harmless to skip fetching for the others.
   useEffect(() => {
     if (profile?.role !== "user" || !profile.campusId) return;
-    listBookableProfiles()
-      .then((all) =>
+    Promise.all([
+      listBookableProfiles(),
+      profile.collegeId ? getCollege(profile.collegeId).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([all, college]) =>
         setShareCandidates(
-          all.filter((p) =>
-            p.role === "head" ? p.campusId === profile.campusId : p.role === "counsellor" && p.collegeId === profile.collegeId,
+          visibleStaffForStudent(
+            all.filter((p) => p.active !== false),
+            college?.assignedStaffIds,
+            { campusId: profile.campusId, collegeId: profile.collegeId },
           ),
         ),
       )

@@ -670,8 +670,29 @@
   font-weight: 700;
 }
 
+.request-card__private-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.request-card__private-note-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E3A8A;
+}
+
+.request-card__private-note p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--neu-text-primary, #2D3748);
+}
+
 .request-card__schedule textarea,
-.request-card__schedule input[type="text"] {
+.request-card__schedule input[type="text"],
+.request-card__schedule input[type="number"] {
   width: 100%;
   font-family: inherit;
   font-size: 14px;

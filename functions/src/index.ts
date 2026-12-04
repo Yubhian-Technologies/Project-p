@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { journalShareNotification, sessionResourceNotification } from "./shareNotifications";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldPath, FieldValue } from "firebase-admin/firestore";
@@ -1302,6 +1303,36 @@ function isStaffReportRecipient(
     access.collegeIds?.includes(collegeId) === true
   );
 }
+
+// ── In-app notifications for diary shares and session resources ───────────
+// These used to be written from the sender's browser, which had to satisfy the
+// notifications rule for every sender/recipient pairing — and createNotification()
+// swallows a rejection into a console.error, so a refused write was invisible.
+// Writing them here (Admin SDK) means they don't depend on that rule or on the
+// sender's browser. The source documents are already validated by their own rules
+// (a diary share must name a same-campus counsellor/head; a resource must be added
+// by the counsellor holding the booking), so the trigger can trust them.
+
+/** Creates a notification once for a deterministic id. Trigger delivery is
+    at-least-once; a redelivery must not recreate one the person already read. */
+async function createNotificationOnce(id: string, data: Record<string, unknown>): Promise<void> {
+  try {
+    await db.collection("notifications").doc(id).create({ ...data, read: false, createdAt: Date.now() });
+  } catch (err) {
+    if ((err as { code?: number }).code === 6) return; // ALREADY_EXISTS
+    throw err;
+  }
+}
+
+export const notifyOnJournalEntryShared = onDocumentCreated("sharedJournalEntries/{shareId}", async (event) => {
+  const notification = journalShareNotification(event.data?.data());
+  if (notification) await createNotificationOnce(`journal-share-${event.params.shareId}`, { ...notification });
+});
+
+export const notifyOnSessionResourceAdded = onDocumentCreated("session_resources/{resourceId}", async (event) => {
+  const notification = sessionResourceNotification(event.data?.data());
+  if (notification) await createNotificationOnce(`session-resource-${event.params.resourceId}`, { ...notification });
+});
 
 export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
   { document: "counsellorMonthlyReports/{reportId}", retry: true },

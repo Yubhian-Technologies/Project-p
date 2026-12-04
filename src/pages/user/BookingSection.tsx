@@ -9,6 +9,7 @@ import {
   requestReschedule,
   acceptRescheduleProposal,
   isSessionEndedPending,
+  isCloseWindowExpired,
   getBookingIntake,
   respondToCompensationOffer,
   rateCounsellor,
@@ -51,7 +52,11 @@ const ACTIVE_STATUSES = ["pending", "accepted", "scheduled"];
 
 function statusLabel(booking: Booking): string {
   if (booking.status === "scheduled" && isSessionEndedPending(booking)) {
-    return "Missed — the scheduled time has passed";
+    // The counsellor has 24 hours to close a session (it can run past its
+    // scheduled time), so it is only "missed" once that window is over.
+    return isCloseWindowExpired(booking)
+      ? "Missed — the scheduled time has passed"
+      : "Session time has passed — your counsellor will close it out";
   }
   switch (booking.status) {
     case "pending":
@@ -80,7 +85,7 @@ function statusLabel(booking: Booking): string {
 }
 
 function statusClass(booking: Booking): string {
-  if (booking.status === "scheduled" && isSessionEndedPending(booking)) return "missed";
+  if (booking.status === "scheduled" && isCloseWindowExpired(booking)) return "missed";
   if (booking.status === "completed" && booking.outcome === "missed") return "missed";
   return booking.status;
 }

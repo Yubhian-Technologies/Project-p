@@ -22,6 +22,13 @@ export async function getCollege(id: string): Promise<College | null> {
   return snap.exists() ? ({ id: snap.id, ...snap.data() } as College) : null;
 }
 
+/** Colleges this staff member has been assigned to serve (Primary / Secondary /
+    additional, set in Edit college) — independent of the college on their own login. */
+export async function listCollegeIdsAssignedTo(uid: string): Promise<string[]> {
+  const snapshot = await getDocs(query(collegesCollection, where("assignedStaffIds", "array-contains", uid)));
+  return snapshot.docs.map((d) => d.id);
+}
+
 export async function updateCollege(id: string, name: string, assignedStaffIds: string[]): Promise<void> {
   await updateDoc(doc(db, "colleges", id), { name, assignedStaffIds });
 }

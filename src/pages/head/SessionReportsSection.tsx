@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { listBookingsForCounsellor } from "../../services/firebase/bookings";
-import { listAttendance } from "../../services/firebase/attendance";
+import { listApprovedLeavesForCampus } from "../../services/firebase/leaves";
 import { listBookableProfiles } from "../../services/firebase/bookings";
 import { listColleges } from "../../services/firebase/colleges";
 import { useAuth } from "../../hooks/useAuth";
@@ -9,6 +9,7 @@ import type { UserProfile } from "../../types/user";
 import { Button } from "../../components/common/Button";
 import { Select } from "../../components/common/Select";
 import { ROLE_LABELS } from "../../config/roles";
+import { getWeekOfMonth, getWeekday, isWeekday, leaveDaysByWeek } from "../../utils/sessionReportLeaves";
 import "./SessionReportsSection.css";
 
 const MONTHS = [
@@ -35,24 +36,6 @@ interface PersonReport {
   profile: UserProfile;
   weeks: WeekData[];
   monthTotal: number;
-}
-
-function getWeekOfMonth(dateKey: string): number {
-  const [, , day] = dateKey.split("-").map(Number);
-  if (day <= 7) return 0;
-  if (day <= 14) return 1;
-  if (day <= 21) return 2;
-  if (day <= 28) return 3;
-  return 4;
-}
-
-function getWeekday(dateKey: string): number {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-}
-
-function isWeekday(day: number): boolean {
-  return day >= 1 && day <= 5;
 }
 
 function getWeekDateRange(weekIdx: number, year: number, month: number): { start: number; end: number } {
@@ -125,12 +108,13 @@ export function SessionReportsSection() {
       const year = Number(yearStr);
       const monthIdx = Number(monthStr) - 1;
 
+      // Leave comes from the approved leave requests (the same ones the Leave
+      // screens use), read once for the whole campus.
+      const approvedLeaves = headProfile?.campusId ? await listApprovedLeavesForCampus(headProfile.campusId) : [];
+
       const personReports: PersonReport[] = await Promise.all(
         profiles.map(async (profile) => {
           const bookings = await listBookingsForCounsellor(profile.uid);
-          const attendance = await listAttendance(profile.uid, profile.campusId ?? "");
-
-          const attendanceMap = new Map(attendance.map(a => [a.date, a]));
 
           const weeks: WeekData[] = Array.from({ length: 5 }, () => ({
             sessions: 0, leaveDays: 0, weekdaysInWeek: 0,
@@ -141,29 +125,17 @@ export function SessionReportsSection() {
           const monthStartKey = istDateKey(monthStart.getTime());
           const monthEndKey = istDateKey(monthEnd.getTime());
 
-          const profileCreatedKey = profile.createdAt ? istDateKey(profile.createdAt) : null;
-
           bookings.forEach(b => {
             if (b.status !== "completed" || b.outcome === "missed") return;
             const bKey = istDateKey(b.scheduledAt ?? b.createdAt);
             if (bKey < monthStartKey || bKey > monthEndKey) return;
-            if (profileCreatedKey && bKey < profileCreatedKey) return;
             const week = getWeekOfMonth(bKey);
             weeks[week].sessions += 1;
           });
 
-          attendanceMap.forEach((rec, dateKey) => {
-            if (dateKey < monthStartKey || dateKey > monthEndKey) return;
-            if (profileCreatedKey && dateKey < profileCreatedKey) return;
-            const wd = getWeekday(dateKey);
-            if (!isWeekday(wd)) return;
-            const week = getWeekOfMonth(dateKey);
-            weeks[week].weekdaysInWeek += 1;
-
-            const wasOnLeave = profile.available === false ||
-              (profile.available === true && (!rec.checkInAt || rec.checkInAt === 0));
-            if (wasOnLeave) weeks[week].leaveDays += 1;
-          });
+          // Leave days come from this person's approved leave requests.
+          leaveDaysByWeek(approvedLeaves.filter(l => l.applicantUid === profile.uid), year, monthIdx)
+            .forEach((days, w) => { weeks[w].leaveDays = days; });
 
           for (let w = 0; w < 5; w++) {
             const { start, end } = getWeekDateRange(w, year, monthIdx);
@@ -187,7 +159,7 @@ export function SessionReportsSection() {
     } finally {
       setLoading(false);
     }
-  }, [profiles]);
+  }, [profiles, headProfile?.campusId]);
 
   function handleMonthChange(month: string) {
     setSelectedMonth(month);
@@ -196,11 +168,16 @@ export function SessionReportsSection() {
   }
 
 
+  // Leave counts can be halves (a half-day leave) — show 1, 1.5, 2 …
+  function formatDays(n: number): string {
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  }
+
   function formatCell(report: PersonReport, weekIdx: number): string {
     const w = report.weeks[weekIdx];
     if (w.leaveDays >= w.weekdaysInWeek && w.weekdaysInWeek > 0) return "Long leave";
     if (w.sessions === 0 && w.leaveDays === 0) return "0";
-    if (w.leaveDays > 0) return `${w.sessions} + ${w.leaveDays} leave`;
+    if (w.leaveDays > 0) return `${w.sessions} + ${formatDays(w.leaveDays)} leave`;
     return String(w.sessions);
   }
 
@@ -216,7 +193,7 @@ export function SessionReportsSection() {
       return (
         <div className="session-cell-composite">
           <span className="session-cell-num session-cell-num--active">{w.sessions}</span>
-          <span className="session-cell-pill session-cell-pill--leave">+{w.leaveDays} leave</span>
+          <span className="session-cell-pill session-cell-pill--leave">+{formatDays(w.leaveDays)} leave</span>
         </div>
       );
     }

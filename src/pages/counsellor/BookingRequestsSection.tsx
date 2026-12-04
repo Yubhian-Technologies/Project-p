@@ -25,6 +25,7 @@ import {
   flagMissedSessionPending,
   getBookingIntake,
   isSessionEndedPending,
+  isCloseWindowExpired,
   rateUser,
   getFollowUpHistory,
   notifyHeadTransferSessionCancelled,
@@ -277,10 +278,12 @@ export function BookingRequestsSection({
   // "Close & Complete Session" action that's always been available for it,
   // just now easy to find instead of silently falling into Missed Sessions
   // after the 2h review-grace window).
-  const isOpenCrisisSos = (b: Booking) => b.status === "accepted" && b.isEmergency === true;
+  // (Within the 24-hour closing window — after that it's incomplete like any session.)
+  const isOpenCrisisSos = (b: Booking) =>
+    b.status === "accepted" && b.isEmergency === true && !isCloseWindowExpired(b);
   const newRequests = bookings.filter((b) => NEW_STATUSES.includes(b.status));
   const upcoming = bookings.filter(
-    (b) => UPCOMING_STATUSES.includes(b.status) && !isSessionEndedPending(b) && !isOpenCrisisSos(b),
+    (b) => UPCOMING_STATUSES.includes(b.status) && !isCloseWindowExpired(b) && !isOpenCrisisSos(b),
   );
   const upcomingCrisisSos = bookings.filter(isOpenCrisisSos);
   // Keep live requests/upcoming sessions visible for operational follow-up;
@@ -294,7 +297,7 @@ export function BookingRequestsSection({
     inAcademicYear(completedDate(b).getTime(), profile?.campusId, b.collegeId),
   );
   const missed = bookings.filter(
-    (b) => (b.status === "completed" && b.outcome === "missed") || (isSessionEndedPending(b) && !isOpenCrisisSos(b)),
+    (b) => (b.status === "completed" && b.outcome === "missed") || isCloseWindowExpired(b),
   ).filter((b) => inAcademicYear(completedDate(b).getTime(), profile?.campusId, b.collegeId));
   const upcomingFollowUps = upcoming.filter((b) => b.followUpOfBookingId);
   const upcomingNewSessions = upcoming.filter((b) => !b.followUpOfBookingId);
@@ -665,18 +668,18 @@ export function BookingRequestsSection({
             await shareSessionSummary(selectedBooking, summary);
             await refresh();
           }}
-          onCloseComplete={async (summary) => {
+          onCloseComplete={async (summary, heldMinutes) => {
             await saveSessionSummary(selectedBooking.id, summary);
-            await closeBooking(selectedBooking, "completed");
+            await closeBooking(selectedBooking, "completed", heldMinutes);
             await refresh();
           }}
-          onCloseFollowUp={async (summary, scheduledAt) => {
+          onCloseFollowUp={async (summary, scheduledAt, heldMinutes) => {
             await saveSessionSummary(selectedBooking.id, summary);
             const intake = await getBookingIntake(selectedBooking.id);
             if (intake) {
               await createFollowUpBooking(selectedBooking, intake, scheduledAt);
             }
-            await closeBooking(selectedBooking, "followup");
+            await closeBooking(selectedBooking, "followup", heldMinutes);
             await refresh();
           }}
           onCloseMissed={async (reason) => {

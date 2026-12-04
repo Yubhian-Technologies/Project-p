@@ -84,8 +84,23 @@ export function ImportSessionsModal({ counsellor, onClose, onImported }: ImportS
     const failed: { index: number; reason: string }[] = [];
     let succeeded = 0;
 
-    for (let i = 0; i < validRows.length; i += CHUNK_SIZE) {
-      const chunk = validRows.slice(i, i + CHUNK_SIZE);
+    // A repeat of an earlier row in this same file (same client, same date and
+    // time) is skipped here — the per-row check against saved sessions can't see
+    // rows that haven't been written yet. Anything already saved is refused by
+    // importOfflineSession itself, so re-importing a file adds nothing twice.
+    const seenInFile = new Set<string>();
+    const rowsToImport = validRows.filter((r) => {
+      const key = `${r.row!.clientName.trim().toLowerCase()}|${r.row!.scheduledAt}`;
+      if (seenInFile.has(key)) {
+        failed.push({ index: r.index, reason: "Repeats an earlier row in this file (same client, date and time)" });
+        return false;
+      }
+      seenInFile.add(key);
+      return true;
+    });
+
+    for (let i = 0; i < rowsToImport.length; i += CHUNK_SIZE) {
+      const chunk = rowsToImport.slice(i, i + CHUNK_SIZE);
       const outcomes = await Promise.allSettled(
         chunk.map((r) => importOfflineSession(counsellor, r.row!)),
       );
@@ -99,7 +114,7 @@ export function ImportSessionsModal({ counsellor, onClose, onImported }: ImportS
           });
         }
       });
-      setProgress({ done: Math.min(i + CHUNK_SIZE, validRows.length), total: validRows.length });
+      setProgress({ done: Math.min(i + CHUNK_SIZE, rowsToImport.length), total: rowsToImport.length });
     }
 
     setResult({ succeeded, failed });

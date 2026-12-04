@@ -9,7 +9,6 @@ import {
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "./config";
-import { createNotification } from "./notifications";
 import type { SessionResource, SessionResourceType } from "../../types/sessionResource";
 
 export interface ResourceAuthor {
@@ -58,20 +57,8 @@ export async function saveSessionResource(
     ...params,
     createdAt: Date.now(),
   });
-
-  // Tell the student a new resource just dropped in for their session — the
-  // notification rules require the sender to be a party to the booking, so only
-  // the session-holding counsellor/head triggers one, and it lands in-app.
-  if (params.addedBy.uid !== params.userId && params.bookingId) {
-    const isMusic = params.type === "music";
-    await createNotification({
-      recipientId: params.userId,
-      type: "session_resource_added",
-      bookingId: params.bookingId,
-      title: params.type === "music" ? "New session music" : "New session link",
-      message: `${params.addedBy.name} added "${params.title}" — ${isMusic ? "listen now" : "open it now"}.`,
-    });
-  }
+  // The student's "session_resource_added" notification is created by the
+  // notifyOnSessionResourceAdded Cloud Function when this document is written.
 }
 
 export async function removeSessionResource(resourceId: string): Promise<void> {

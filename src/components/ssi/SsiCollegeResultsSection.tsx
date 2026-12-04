@@ -3,7 +3,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useAcademicYear } from "../../hooks/useAcademicYear";
 import { SSI_DOMAIN_MAX, SSI_DOMAIN_LABELS, ssiSeverityLabel, type SsiDomain, type SsiSeverity } from "../../config/ssiForm";
 import {
-  listSsiCollegeResultsForCollege,
+  listSsiCollegeResultsForCounsellor,
   listSsiCollegeResultsForCampus,
   setSsiResultActionTaken,
   type SsiCollegeResult,
@@ -45,23 +45,37 @@ export function SsiCollegeResultsSection() {
   // their own single college's submissions.
   const isHead = profile?.role === "head";
 
+  // A Counsellor's scope is their own college plus any college they've been
+  // assigned to serve (Primary/Secondary in Edit college) — an assigned
+  // counsellor from another college must see that college's check-ins too.
+  const [collegeScope, setCollegeScope] = useState<string[]>([]);
+
   useEffect(() => {
-    const scopeId = isHead ? profile?.campusId : profile?.collegeId;
-    if (!scopeId) {
-      setLoading(false);
-      return;
+    let active = true;
+    async function load(): Promise<SsiCollegeResult[]> {
+      if (isHead) return profile?.campusId ? listSsiCollegeResultsForCampus(profile.campusId) : [];
+      if (!profile?.uid) return [];
+      const { collegeIds, results } = await listSsiCollegeResultsForCounsellor(profile.uid, profile.collegeId);
+      if (active) setCollegeScope(collegeIds);
+      return results;
     }
-    const fetchResults = isHead ? listSsiCollegeResultsForCampus(scopeId) : listSsiCollegeResultsForCollege(scopeId);
-    fetchResults
+    load()
       .then((list) => {
-        const sorted = [...list].sort((a, b) => {
-          const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-          return rankDiff !== 0 ? rankDiff : b.submittedAt - a.submittedAt;
-        });
-        setResults(sorted);
+        if (!active) return;
+        setResults(
+          [...list].sort((a, b) => {
+            const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+            return rankDiff !== 0 ? rankDiff : b.submittedAt - a.submittedAt;
+          }),
+        );
       })
-      .finally(() => setLoading(false));
-  }, [isHead, profile?.campusId, profile?.collegeId]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isHead, profile?.uid, profile?.campusId, profile?.collegeId]);
 
   // Period (Today/Week/Month/All) narrows the pool first; the specific-date
   // dropdown below then lets a Head/Counsellor jump to one exact day within
@@ -125,7 +139,7 @@ export function SsiCollegeResultsSection() {
 
   if (loading) return null;
 
-  if (isHead ? !profile?.campusId : !profile?.collegeId) {
+  if (isHead ? !profile?.campusId : collegeScope.length === 0) {
     return (
       <Card className="ssi-results__empty-card">
         <p>Your account has no {isHead ? "campus" : "college"} assigned — contact an admin to set this up.</p>

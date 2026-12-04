@@ -27,3 +27,10 @@ export function visibleStaffForStudent(
     p.role === "head" ? p.campusId === student?.campusId : p.collegeId === student?.collegeId,
   );
 }
+
+/** The colleges a counsellor works with: the one on their own login plus any they
+    were assigned to serve. Without the assigned ones, a secondary counsellor from
+    another college is locked out of that college's data. */
+export function servedCollegeIds(ownCollegeId: string | undefined, assignedCollegeIds: string[]): string[] {
+  return [...new Set([ownCollegeId, ...assignedCollegeIds].filter((id): id is string => !!id))];
+}

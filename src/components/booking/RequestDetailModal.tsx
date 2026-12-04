@@ -6,7 +6,14 @@ import { DateTimePicker } from "../common/DateTimePicker";
 import { StarRating } from "../common/StarRating";
 import { CheckIcon, FlagIcon, MicIcon } from "../common/icons";
 import { useSpeechToText } from "../../hooks/useSpeechToText";
-import { getBookingIntake, getFollowUpHistory, SESSION_DURATION_LABEL } from "../../services/firebase/bookings";
+import {
+  getBookingIntake,
+  getFollowUpHistory,
+  isCloseWindowExpired,
+  MAX_SESSION_MINUTES,
+  SESSION_DURATION_LABEL,
+  SESSION_DURATION_MINUTES,
+} from "../../services/firebase/bookings";
 import { getSsiResult, type SsiResult } from "../../services/firebase/ssiTest";
 import {
   computeSsiSeverity,
@@ -199,8 +206,8 @@ interface RequestDetailModalProps {
   onDirectTransfer: (target: UserProfile) => Promise<void>;
   onSaveSummary: (summary: string) => Promise<void>;
   onShareSummary: (summary: string) => Promise<void>;
-  onCloseComplete: (summary: string) => Promise<void>;
-  onCloseFollowUp: (summary: string, scheduledAt: number) => Promise<void>;
+  onCloseComplete: (summary: string, heldMinutes: number) => Promise<void>;
+  onCloseFollowUp: (summary: string, scheduledAt: number, heldMinutes: number) => Promise<void>;
   onCloseMissed: (reason: string) => Promise<void>;
   onOfferCompensation?: () => Promise<void>;
   onScheduleCompensation?: (counsellor: { uid: string; email: string }, scheduledAt: number) => Promise<void>;
@@ -294,6 +301,10 @@ export function RequestDetailModal({
   }
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [followUpTime, setFollowUpTime] = useState("");
+  // Closing asks how long the session actually took (prefilled with the
+  // booked length, since most sessions run to it) before it can be confirmed.
+  const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
+  const [durationDraft, setDurationDraft] = useState(String(SESSION_DURATION_MINUTES));
   const [showCancelReason, setShowCancelReason] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [showRateUser, setShowRateUser] = useState(false);
@@ -360,6 +371,12 @@ export function RequestDetailModal({
   const sessionStarted = booking.isEmergency || (booking.scheduledAt !== undefined && now >= booking.scheduledAt);
   const sessionEnded =
     booking.scheduledAt !== undefined && now >= booking.scheduledAt + booking.durationMinutes * 60000;
+  // A session can run past its booked length, so closing stays open for 24
+  // hours from the start — only then does it count as incomplete.
+  const closeWindowExpired = isCloseWindowExpired(booking);
+  const heldMinutes = Number(durationDraft);
+  const heldMinutesValid =
+    durationDraft.trim() !== "" && Number.isInteger(heldMinutes) && heldMinutes >= 1 && heldMinutes <= MAX_SESSION_MINUTES;
 
   async function handleSuggestSsi() {
     if (!onSuggestSsi || ssiSuggesting || ssiSuggested) return;
@@ -455,20 +472,20 @@ export function RequestDetailModal({
   }
 
   async function handleCloseFollowUp() {
-    if (!followUpTime || closing) return;
+    if (!followUpTime || !heldMinutesValid || closing) return;
     setClosing(true);
     try {
-      await onCloseFollowUp(summaryDraft, new Date(followUpTime).getTime());
+      await onCloseFollowUp(summaryDraft, new Date(followUpTime).getTime(), heldMinutes);
     } finally {
       setClosing(false);
     }
   }
 
   async function handleCloseComplete() {
-    if (closing) return;
+    if (!heldMinutesValid || closing) return;
     setClosing(true);
     try {
-      await onCloseComplete(summaryDraft);
+      await onCloseComplete(summaryDraft, heldMinutes);
     } finally {
       setClosing(false);
     }
@@ -515,6 +532,109 @@ export function RequestDetailModal({
   // no one else to hand it off to and nothing to cancel, just Close it out above.
   const canCancelOrRequestTransfer =
     !booking.isEmergency && (booking.status === "accepted" || booking.status === "scheduled");
+
+  /** Close & Complete / Close & Follow-up. Either one first asks how long the
+      session actually took; a follow-up also asks for the next session's time. */
+  function renderCloseControls(startDisabled: boolean) {
+    const mode = showFollowUp ? "followup" : showCompleteConfirm ? "complete" : null;
+    if (mode) {
+      const followUpInvalid = mode === "followup" && isPastOrEmpty(followUpTime);
+      return (
+        <div className="request-card__schedule">
+          <label htmlFor={`held-minutes-${booking.id}`}>How long did the session take? (minutes)</label>
+          <input
+            id={`held-minutes-${booking.id}`}
+            type="number"
+            min={1}
+            max={MAX_SESSION_MINUTES}
+            step={1}
+            inputMode="numeric"
+            value={durationDraft}
+            onChange={(e) => setDurationDraft(e.target.value)}
+          />
+          {!heldMinutesValid && (
+            <p className="request-card__time-warning">
+              Enter the time taken in whole minutes (1–{MAX_SESSION_MINUTES}).
+            </p>
+          )}
+          {mode === "followup" && (
+            <>
+              <label htmlFor={`followup-${booking.id}`}>Next session time</label>
+              <DateTimePicker
+                id={`followup-${booking.id}`}
+                min={nowValue}
+                value={followUpTime}
+                onChange={setFollowUpTime}
+              />
+              {isPastChoice(followUpTime) && (
+                <p className="request-card__time-warning">This time has already passed. Pick a time later than now.</p>
+              )}
+            </>
+          )}
+          <div className="request-card__actions">
+            <Button
+              type="button"
+              disabled={closing || !heldMinutesValid || followUpInvalid}
+              onClick={mode === "followup" ? handleCloseFollowUp : handleCloseComplete}
+            >
+              {closing ? "Saving…" : mode === "followup" ? "Save & schedule follow-up" : "Confirm & Complete"}
+            </Button>
+            <Button
+              type="button"
+              variant="outlined"
+              disabled={closing}
+              onClick={() => {
+                setShowFollowUp(false);
+                setShowCompleteConfirm(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="request-card__actions">
+        <Button type="button" disabled={closing || startDisabled} onClick={() => setShowCompleteConfirm(true)}>
+          Close &amp; Complete Session
+        </Button>
+        <Button type="button" variant="outlined" disabled={closing || startDisabled} onClick={() => setShowFollowUp(true)}>
+          Close &amp; Follow-up Session
+        </Button>
+        {startDisabled && (
+          <p className="request-card__summary-hint">
+            Available once the session starts
+            {booking.scheduledAt ? ` (${formatDateTimeDMY(booking.scheduledAt)})` : ""}.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  /** Shown once the 24-hour closing window has passed with the session never closed. */
+  function renderMissedReasonBlock() {
+    return (
+      <div className="request-card__cancel-reason">
+        <p className="request-card__time-warning">
+          The 24-hour window to close this session has passed, so it is now incomplete. Why wasn&apos;t it held or
+          closed?
+        </p>
+        <textarea
+          id={`missed-reason-${booking.id}`}
+          rows={2}
+          value={missedReason}
+          onChange={(e) => setMissedReason(e.target.value)}
+          placeholder="e.g. the user didn't join, a technical issue came up…"
+        />
+        <div className="request-card__actions">
+          <Button type="button" disabled={!missedReason.trim() || closing} onClick={handleConfirmMissed}>
+            {closing ? "Saving…" : "Confirm"}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   function renderTransferControls() {
     if (viewerRole === "head") {
@@ -1157,11 +1277,15 @@ export function RequestDetailModal({
 
       {/* Crisis SOS: handled directly, right away — never scheduled, so this
           skips straight to taking a summary and closing it out. */}
-      {booking.status === "accepted" && booking.isEmergency && !showCancelReason && (
+      {booking.status === "accepted" && booking.isEmergency && closeWindowExpired && !showCancelReason && (
+        <div className="request-card__schedule">{renderMissedReasonBlock()}</div>
+      )}
+
+      {booking.status === "accepted" && booking.isEmergency && !closeWindowExpired && !showCancelReason && (
         <div className="request-card__schedule">
           <p className="request-card__summary-hint">
             🚨 Crisis SOS — this is handled right away, not scheduled. Once you've assisted the student, take a
-            summary and close it out below.
+            summary and close it out below. You have 24 hours from accepting it to close it.
           </p>
 
           <div className="request-card__summary">
@@ -1171,37 +1295,7 @@ export function RequestDetailModal({
             </Button>
           </div>
 
-          {showFollowUp ? (
-            <div className="request-card__schedule">
-              <label htmlFor={`followup-${booking.id}`}>Follow-up session time</label>
-              <DateTimePicker
-                id={`followup-${booking.id}`}
-                min={nowValue}
-                value={followUpTime}
-                onChange={setFollowUpTime}
-              />
-              {isPastChoice(followUpTime) && (
-                <p className="request-card__time-warning">This time has already passed. Pick a time later than now.</p>
-              )}
-              <div className="request-card__actions">
-                <Button type="button" disabled={isPastOrEmpty(followUpTime) || closing} onClick={handleCloseFollowUp}>
-                  {closing ? "Saving…" : "Save"}
-                </Button>
-                <Button type="button" variant="outlined" disabled={closing} onClick={() => setShowFollowUp(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="request-card__actions">
-              <Button type="button" disabled={closing} onClick={handleCloseComplete}>
-                {closing ? "Closing…" : "Close & Complete Session"}
-              </Button>
-              <Button type="button" variant="outlined" disabled={closing} onClick={() => setShowFollowUp(true)}>
-                Close &amp; Follow-up Session
-              </Button>
-            </div>
-          )}
+          {renderCloseControls(false)}
 
           {onNotifySerious && (
             <NotifyAdminBlock
@@ -1279,24 +1373,8 @@ export function RequestDetailModal({
             </div>
           )}
 
-          {sessionEnded ? (
-            <div className="request-card__cancel-reason">
-              <p className="request-card__time-warning">
-                This session's scheduled time has passed. Why wasn't it held?
-              </p>
-              <textarea
-                id={`missed-reason-${booking.id}`}
-                rows={2}
-                value={missedReason}
-                onChange={(e) => setMissedReason(e.target.value)}
-                placeholder="e.g. the user didn't join, a technical issue came up…"
-              />
-              <div className="request-card__actions">
-                <Button type="button" disabled={!missedReason.trim() || closing} onClick={handleConfirmMissed}>
-                  {closing ? "Saving…" : "Confirm"}
-                </Button>
-              </div>
-            </div>
+          {closeWindowExpired ? (
+            renderMissedReasonBlock()
           ) : (
             <>
               <div className="request-card__summary">
@@ -1317,53 +1395,7 @@ export function RequestDetailModal({
                 )}
               </div>
 
-              {showFollowUp ? (
-                <div className="request-card__schedule">
-                  <label htmlFor={`followup-${booking.id}`}>Follow-up session time</label>
-                  <DateTimePicker
-                    id={`followup-${booking.id}`}
-                    min={nowValue}
-                    value={followUpTime}
-                    onChange={setFollowUpTime}
-                  />
-                  {isPastChoice(followUpTime) && (
-                    <p className="request-card__time-warning">This time has already passed. Pick a time later than now.</p>
-                  )}
-                  <div className="request-card__actions">
-                    <Button type="button" disabled={isPastOrEmpty(followUpTime) || closing} onClick={handleCloseFollowUp}>
-                      {closing ? "Saving…" : "Save"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outlined"
-                      disabled={closing}
-                      onClick={() => setShowFollowUp(false)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="request-card__actions">
-                  <Button type="button" disabled={closing || !sessionStarted} onClick={handleCloseComplete}>
-                    {closing ? "Closing…" : "Close & Complete Session"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outlined"
-                    disabled={closing || !sessionStarted}
-                    onClick={() => setShowFollowUp(true)}
-                  >
-                    Close &amp; Follow-up Session
-                  </Button>
-                  {!sessionStarted && (
-                    <p className="request-card__summary-hint">
-                      Available once the session starts
-                      {booking.scheduledAt ? ` (${formatDateTimeDMY(booking.scheduledAt)})` : ""}.
-                    </p>
-                  )}
-                </div>
-              )}
+              {renderCloseControls(!sessionStarted)}
 
               {onNotifySerious && (
                 <NotifyAdminBlock
@@ -1514,6 +1546,15 @@ export function RequestDetailModal({
             <Button type="button" variant="outlined" onClick={() => setSummaryFocusMode(true)}>
               View Summary
             </Button>
+          )}
+
+          {/* The counsellor's own private note on this session — saved when a session
+              is added/imported or the user is rated, but never shown back before. */}
+          {booking.counsellorNoteOnUser && (
+            <div className="request-card__private-note">
+              <span className="request-card__private-note-label">Your private note</span>
+              <p>{booking.counsellorNoteOnUser}</p>
+            </div>
           )}
 
           {/* A crisis session isn't the kind of thing to rate the student on. */}

@@ -1,6 +1,5 @@
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
 import { db } from "./config";
-import { createNotification } from "./notifications";
 import type { JournalEntry, SharedJournalEntry } from "../../types/journalEntry";
 import { toIsoDate } from "../../utils/dateFormat";
 
@@ -68,12 +67,8 @@ export async function shareJournalEntry(
     note,
     sharedAt: Date.now(),
   });
-  await createNotification({
-    recipientId: counsellorId,
-    type: "journal_entry_shared",
-    title: "Journal entry shared with you",
-    message: `${student.name || student.email} shared a journal entry from ${date} with you.`,
-  });
+  // The counsellor's "journal_entry_shared" notification is created by the
+  // notifyOnJournalEntryShared Cloud Function when this document is written.
 }
 
 export async function listSharedJournalEntriesForCounsellor(

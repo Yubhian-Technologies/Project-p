@@ -2,6 +2,8 @@ import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "fireb
 import { db } from "./config";
 import type { SsiSeverity } from "../../config/ssiForm";
 import type { SsiAnswerItem } from "./ssiTest";
+import { listCollegeIdsAssignedTo } from "./colleges";
+import { servedCollegeIds } from "../../utils/collegeStaff";
 
 const COLLECTION = "ssi_college_results";
 
@@ -103,6 +105,25 @@ export async function listSsiCollegeResultsForCollege(collegeId: string, campusI
     : query(collection(db, COLLECTION), where("collegeId", "==", collegeId));
   const snap = await getDocs(q);
   return snap.docs.map((d) => toSsiCollegeResult(d.id, d.data()));
+}
+
+/** A Counsellor's SSI check-ins: their own college's plus those of every college
+    they've been assigned to serve. One unreadable college doesn't hide the rest. */
+export async function listSsiCollegeResultsForCounsellor(
+  uid: string,
+  ownCollegeId: string | undefined,
+): Promise<{ collegeIds: string[]; results: SsiCollegeResult[] }> {
+  const assigned = await listCollegeIdsAssignedTo(uid).catch(() => [] as string[]);
+  const collegeIds = servedCollegeIds(ownCollegeId, assigned);
+  const lists = await Promise.all(
+    collegeIds.map((id) =>
+      listSsiCollegeResultsForCollege(id).catch((err) => {
+        console.error("Failed to load SSI check-ins for college", id, err);
+        return [] as SsiCollegeResult[];
+      }),
+    ),
+  );
+  return { collegeIds, results: lists.flat() };
 }
 
 /** Every standalone SSI submission across a whole campus — used by that campus's

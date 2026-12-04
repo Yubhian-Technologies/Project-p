@@ -18,6 +18,7 @@ import type { Booking, BookingIntake, BookingOutcome, ConcernCategory } from "..
 import { createNotification } from "./notifications";
 import type { OfflineSessionRow } from "../../utils/offlineSessionImport";
 import { clientDisplayLabel, syntheticClientId } from "../../utils/offlineSessionImport";
+import { formatDateTimeDMY } from "../../utils/formatDate";
 
 export const SESSION_DURATION_MINUTES = 90;
 export const SESSION_DURATION_LABEL = `${Math.floor(SESSION_DURATION_MINUTES / 60)}h ${SESSION_DURATION_MINUTES % 60}m`;
@@ -28,6 +29,15 @@ export const SESSION_DURATION_LABEL = `${Math.floor(SESSION_DURATION_MINUTES / 6
     sit accepted-but-not-closed-out before it's flagged as needing review,
     same idea as a normal session's duration-based overdue check. */
 export const EMERGENCY_REVIEW_GRACE_MS = 2 * 60 * 60 * 1000;
+
+/** How long after its start a session (Crisis SOS included) can still be closed
+    out as completed / follow-up. A session can legitimately run past its 90
+    minute default, so closing stays open for a full day; only after this does
+    it fall into the Missed/incomplete list. */
+export const CLOSE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Upper bound for the "how long did the session take" entry. */
+export const MAX_SESSION_MINUTES = 8 * 60;
 
 const bookingsCollection = collection(db, "bookings");
 
@@ -692,10 +702,16 @@ export async function listCancelledBookings(): Promise<Booking[]> {
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function closeBooking(booking: Booking, outcome: BookingOutcome): Promise<void> {
+/**
+ * @param heldMinutes How long the session actually took, as entered by the
+ *   counsellor. It replaces the 90-minute booking default so reports and
+ *   exports reflect what really happened.
+ */
+export async function closeBooking(booking: Booking, outcome: BookingOutcome, heldMinutes?: number): Promise<void> {
   await updateDoc(doc(db, "bookings", booking.id), {
     status: "completed",
     outcome,
+    ...(heldMinutes !== undefined ? { durationMinutes: heldMinutes } : {}),
     updatedAt: Date.now(),
   });
   if (outcome === "completed") {
@@ -788,12 +804,14 @@ export async function respondToCompensationOffer(booking: Booking, accept: boole
 }
 
 /**
- * A "scheduled" booking whose end time (scheduledAt + duration) has already
- * passed with no closing action taken — i.e. it should show as missed even
- * though nobody has written a reason yet. Also covers a Crisis SOS booking
- * (status stays "accepted", never "scheduled") that's been open longer than
- * EMERGENCY_REVIEW_GRACE_MS with nobody closing it out — without this, those
- * sat in "accepted" forever with no overdue check ever looking at them.
+ * A "scheduled" booking whose booked end time (scheduledAt + duration) has
+ * already passed with no closing action taken yet. This is the "needs a
+ * wrap-up" signal — it triggers the counsellor's reminder and lets the student
+ * book again — but it does NOT mean the session is missed: the counsellor can
+ * still close it for CLOSE_WINDOW_MS after the start (see isCloseWindowExpired,
+ * which is what decides "missed"). Also covers a Crisis SOS booking (status
+ * stays "accepted", never "scheduled") that's been open longer than
+ * EMERGENCY_REVIEW_GRACE_MS with nobody closing it out.
  */
 export function isSessionEndedPending(booking: Booking): boolean {
   if (booking.isEmergency && booking.status === "accepted") {
@@ -804,6 +822,20 @@ export function isSessionEndedPending(booking: Booking): boolean {
     booking.scheduledAt !== undefined &&
     Date.now() >= booking.scheduledAt + booking.durationMinutes * 60000
   );
+}
+
+/**
+ * True once the 24-hour closing window (CLOSE_WINDOW_MS, counted from the
+ * session's start — for a Crisis SOS, from when it was accepted) has run out
+ * with nobody closing the session. This — not isSessionEndedPending, which
+ * only means "the scheduled time has passed" — is what moves a session to the
+ * counsellor's Missed/incomplete list and swaps the close buttons for the
+ * "what happened?" prompt.
+ */
+export function isCloseWindowExpired(booking: Booking): boolean {
+  if (booking.scheduledAt === undefined) return false;
+  const closable = booking.status === "scheduled" || (booking.isEmergency === true && booking.status === "accepted");
+  return closable && Date.now() >= booking.scheduledAt + CLOSE_WINDOW_MS;
 }
 
 /**
@@ -901,6 +933,51 @@ export async function scheduleCompensationSession(
   return newBookingId;
 }
 
+/** A session for this client at this exact date and time is already on record. */
+export class DuplicateSessionError extends Error {
+  constructor(clientName: string, scheduledAt: number) {
+    super(`A session with ${clientName} on ${formatDateTimeDMY(scheduledAt)} is already on record, so it wasn't added again.`);
+    this.name = "DuplicateSessionError";
+  }
+}
+
+/** Of the sessions a counsellor already has at one exact start time, is any of
+    them this client's? Cancelled/rejected ones don't count. */
+export function hasSessionForClient(
+  sameTimeBookings: Booking[],
+  client: { userId: string; label: string },
+): boolean {
+  const label = client.label.trim().toLowerCase();
+  return sameTimeBookings.some(
+    (b) =>
+      b.status !== "cancelled" &&
+      b.status !== "rejected" &&
+      (b.userId === client.userId || b.userEmail.trim().toLowerCase() === label),
+  );
+}
+
+/**
+ * Refuses a second session for the same client at the same date and time with
+ * the same counsellor (cancelled/rejected ones don't count). The client is
+ * matched by id, or by name when there's no contact to build an id from —
+ * a client entered by name alone gets a fresh random id every time. Matches by
+ * client rather than blocking the whole slot on purpose: an imported date with
+ * no time defaults to 12:00 PM, so several different clients legitimately share
+ * that start time.
+ */
+export async function assertNoDuplicateSession(
+  counsellorId: string,
+  scheduledAt: number,
+  client: { userId: string; label: string },
+): Promise<void> {
+  const snapshot = await getDocs(
+    query(bookingsCollection, where("counsellorId", "==", counsellorId), where("scheduledAt", "==", scheduledAt)),
+  );
+  if (hasSessionForClient(snapshot.docs.map((d) => toBooking(d.id, d.data())), client)) {
+    throw new DuplicateSessionError(client.label, scheduledAt);
+  }
+}
+
 /**
  * Imports one row from an offline (in-person) session log directly as a
  * completed booking — skips the pending/accepted/scheduled state machine and
@@ -916,6 +993,8 @@ export async function importOfflineSession(
 ): Promise<string> {
   const userId = row.clientUserId ?? syntheticClientId(row.clientEmail, row.whatsappNumber);
   const userEmail = row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber);
+
+  await assertNoDuplicateSession(counsellor.uid, row.scheduledAt, { userId, label: userEmail });
 
   const docRef = await addDoc(bookingsCollection, {
     userId,
@@ -962,9 +1041,12 @@ export async function createOfflineFollowUp(
   scheduledAt: number,
 ): Promise<string> {
   const now = Date.now();
+  const userId = row.clientUserId ?? syntheticClientId(row.clientEmail, row.whatsappNumber);
+  const userEmail = row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber);
+  await assertNoDuplicateSession(counsellor.uid, scheduledAt, { userId, label: userEmail });
   const docRef = await addDoc(bookingsCollection, {
-    userId: row.clientUserId ?? syntheticClientId(row.clientEmail, row.whatsappNumber),
-    userEmail: row.clientUserEmail ?? clientDisplayLabel(row.clientName, row.whatsappNumber),
+    userId,
+    userEmail,
     counsellorId: counsellor.uid,
     counsellorEmail: counsellor.email,
     ...(counsellor.campusId ? { campusId: counsellor.campusId } : {}),
