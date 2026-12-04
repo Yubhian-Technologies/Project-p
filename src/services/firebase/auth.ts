@@ -23,10 +23,16 @@ export async function signUp(
   collegeId: string,
   studentOrProfessional: "student" | "professional",
 ) {
-  const credential = await createUserWithEmailAndPassword(auth, email, password);
+  // Firebase Auth lowercases the address on its own, but the profile below is
+  // saved exactly as given — so a typed "26PA1A45E1@vishnu.edu.in" used to end
+  // up in Firestore in capitals while the account itself was lowercase. Store
+  // one canonical form (trimmed, lowercase), the same one the server-side login
+  // creation already uses.
+  const normalizedEmail = email.trim().toLowerCase();
+  const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
   await createUserProfile({
     uid: credential.user.uid,
-    email,
+    email: normalizedEmail,
     role: DEFAULT_ROLE,
     campusId,
     collegeId,

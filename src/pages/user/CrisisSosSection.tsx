@@ -50,10 +50,11 @@ const EMERGENCY_LINES: EmergencyLine[] = [
     id: "campus-counseling",
     icon: <MapPinIcon />,
     name: "Vishnu Wellness Centre",
-    description: "Walk-in confidential counseling on-campus (A-Block Ground Floor)",
+    description:
+      "Walk-in confidential counseling. Venue: Vishnu Wellness Centre, 2nd Floor Temple Square Building Opposite to temple or towerclock.",
     actionLabel: "CAMPUS",
     href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      "Vishnu Institute of Technology Wellness Centre A-Block",
+      "Vishnu Wellness Centre, 2nd Floor Temple Square Building Opposite to temple or towerclock",
     )}`,
     accent: "purple",
   },
