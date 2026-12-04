@@ -12,6 +12,13 @@ import { ADMIN_SECTIONS, ADMIN_DESIGNATIONS } from "../../config/roles";
 import type { Campus } from "../../types/campus";
 import type { College } from "../../types/college";
 import type { AdminDesignation, AdminSectionId, UserProfile } from "../../types/user";
+import {
+  ReportRecipientFields,
+  reportRecipientAccessFields,
+  reportRecipientIsIncomplete,
+  reportRecipientValueFrom,
+} from "./ReportRecipientFields";
+import type { ReportRecipientValue } from "./ReportRecipientFields";
 import "./LoginsManagementSection.css";
 import "./AdminsManagementSection.css";
 
@@ -31,6 +38,9 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
   const [designation, setDesignation] = useState<"" | AdminDesignation>(admin.adminAccess?.designation ?? "");
   const [campusIds, setCampusIds] = useState<string[]>(admin.adminAccess?.campusIds ?? []);
   const [collegeIds, setCollegeIds] = useState<string[]>(admin.adminAccess?.collegeIds ?? []);
+  const [reportRecipient, setReportRecipient] = useState<ReportRecipientValue>(
+    reportRecipientValueFrom(admin.adminAccess),
+  );
   const [sections, setSections] = useState<AdminSectionId[]>(
     admin.adminAccess?.sections ?? ADMIN_SECTIONS.map((s) => s.id),
   );
@@ -78,9 +88,6 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
   function handleDesignationChange(value: string) {
     const next = value as "" | AdminDesignation;
     setDesignation(next);
-    if (next === "administration" && scope === "global") {
-      handleScopeChange("campuses");
-    }
     if (next === "principal" || next === "vice-principal") {
       setSections((prev) => prev.filter((s) => s !== "monthly-reports"));
     }
@@ -103,6 +110,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
           scope,
           ...(designation ? { designation } : {}),
           ...(scope === "campuses" ? { campusIds, ...(collegeIds.length > 0 ? { collegeIds } : {}) } : {}),
+          ...reportRecipientAccessFields(reportRecipient),
           sections,
         },
       });
@@ -120,11 +128,17 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
     value: c.id,
     label: campusIds.length > 1 ? `${c.name} (${campusNameById.get(c.campusId) ?? "?"})` : c.name,
   }));
-  const canSubmit =
-    !saving &&
-    (scope === "global" || (campusIds.length > 0 && collegeIds.length > 0)) &&
-    (!isAdministration || (scope === "campuses" && campusIds.length > 0 && collegeIds.length > 0)) &&
-    sections.length > 0;
+  // Why Save is unavailable, in plain words — shown under the button so a
+  // disabled button is never a mystery. null = the form can be saved.
+  const saveBlockedReason: string | null =
+    scope === "campuses" && (campusIds.length === 0 || collegeIds.length === 0)
+      ? "Under Access, pick at least one campus and one college."
+      : reportRecipientIsIncomplete(reportRecipient)
+        ? "Pick at least one campus and college to receive reports from, or untick “Can receive monthly reports”."
+        : sections.length === 0
+          ? "Tick at least one visible section."
+          : null;
+  const canSubmit = !saving && saveBlockedReason === null;
 
   return (
     <Modal title="Edit Admin" onClose={onClose}>
@@ -178,7 +192,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
         <div className="logins-management__field">
           <label htmlFor="edit-admin-scope">Access</label>
           <Select id="edit-admin-scope" value={scope} onChange={handleScopeChange}>
-            <option value="global" disabled={isAdministration}>Global — all campuses</option>
+            <option value="global">Global — all campuses</option>
             <option value="campuses">Specific campuses</option>
           </Select>
         </div>
@@ -215,8 +229,9 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
             )}
           </div>
         )}
+        <ReportRecipientFields idPrefix="edit-admin" value={reportRecipient} onChange={setReportRecipient} />
         <div className="logins-management__field">
-          <span>Visible sections</span>
+          <span className="logins-management__label">Visible sections</span>
           <div className="admins-management__section-checklist">
             {ADMIN_SECTIONS.map((section) => (
               <label key={section.id} className="admins-management__section-checkbox">
@@ -235,6 +250,11 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
           </div>
         </div>
         {error && <p className="logins-management__error">{error}</p>}
+        {saveBlockedReason && !saving && (
+          <p className="logins-management__error" role="status">
+            {saveBlockedReason}
+          </p>
+        )}
         <Button type="submit" disabled={!canSubmit}>
           {saving ? "Saving…" : "Save changes"}
         </Button>

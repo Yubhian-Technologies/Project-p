@@ -56,7 +56,7 @@ export function subscribeToAdminSeriousCases(
   const isAdministration = access?.designation === "administration";
   const seesEverything =
     !access ||
-    (access.scope === "global" && !isAdministration) ||
+    access.scope === "global" ||
     access.designation === "management";
 
   if (seesEverything) {

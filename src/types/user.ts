@@ -25,10 +25,16 @@ export interface AdminAccess {
   designation?: AdminDesignation;
   campusIds?: string[]; // meaningful when scope === "campuses"
   // Further narrows college-level views and login management within the
-  // assigned campus(es). Administration accounts require at least one
+  // assigned campus(es). A campus-scoped Administration account needs at least one
   // assigned college while retaining campus-level report/ranking views.
   // Only meaningful when scope === "campuses".
   collegeIds?: string[];
+  /** Colleges whose staff monthly reports this admin can be sent and can view
+      (read-only). Independent of `scope`/`collegeIds` above, which control
+      what the admin manages. `reportCampusIds` just records which campuses
+      those colleges were picked from, so the picker can be restored on edit. */
+  reportCampusIds?: string[];
+  reportCollegeIds?: string[];
   sections: AdminSectionId[]; // "campuses" only valid here when scope === "global"
 }
 

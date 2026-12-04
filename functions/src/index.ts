@@ -181,9 +181,29 @@ interface AdminAccessInput {
   collegeIds?: string[]; // optional further narrowing within campusIds — only meaningful when scope === "campuses"
   sections: string[];
   designation?: string; // capability preset that also affects role-specific access rules
+  reportCampusIds?: string[]; // colleges (and their campuses) whose staff monthly reports this admin receives
+  reportCollegeIds?: string[];
+}
+
+// reportCollegeIds/reportCampusIds only grant read access to reports shared
+// with the admin, so — unlike collegeIds — they're allowed for any designation
+// and any scope; they just have to name real colleges within the named campuses.
+async function validateReportRecipientAccess(adminAccess: AdminAccessInput): Promise<void> {
+  const { reportCampusIds, reportCollegeIds } = adminAccess;
+  if (reportCampusIds === undefined && reportCollegeIds === undefined) return;
+  const isIdList = (v: unknown): v is string[] =>
+    Array.isArray(v) && v.length > 0 && v.every((id) => typeof id === "string" && id.length > 0);
+  if (!isIdList(reportCampusIds) || !isIdList(reportCollegeIds)) {
+    throw new HttpsError("invalid-argument", "Pick at least one campus and one college to receive reports from.");
+  }
+  const collegeDocs = await Promise.all(reportCollegeIds.map((id) => db.collection("colleges").doc(id).get()));
+  if (collegeDocs.some((d) => !d.exists || !reportCampusIds.includes(d.data()?.campusId))) {
+    throw new HttpsError("invalid-argument", "Every report college must exist and belong to a selected campus.");
+  }
 }
 
 async function validateAdminAccess(adminAccess: AdminAccessInput): Promise<void> {
+  await validateReportRecipientAccess(adminAccess);
   if (adminAccess.scope !== "global" && adminAccess.scope !== "campuses") {
     throw new HttpsError("invalid-argument", "Scope must be 'global' or 'campuses'.");
   }
@@ -192,15 +212,6 @@ async function validateAdminAccess(adminAccess: AdminAccessInput): Promise<void>
   }
   if (adminAccess.designation !== undefined && !ADMIN_DESIGNATIONS.includes(adminAccess.designation)) {
     throw new HttpsError("invalid-argument", "Invalid designation.");
-  }
-  if (adminAccess.designation === "administration" && adminAccess.scope !== "campuses") {
-    throw new HttpsError("invalid-argument", "Administration accounts must be restricted to assigned campuses and colleges.");
-  }
-  if (
-    adminAccess.designation === "administration" &&
-    (!Array.isArray(adminAccess.collegeIds) || adminAccess.collegeIds.length === 0)
-  ) {
-    throw new HttpsError("invalid-argument", "Assign at least one college to an Administration account.");
   }
   if (adminAccess.scope === "campuses") {
     if (adminAccess.sections.includes("campuses")) {
@@ -1260,6 +1271,38 @@ export const notifyConsolidatedReportRecipients = onDocumentWritten(
   },
 );
 
+/**
+ * Who may be sent a counsellor/Head monthly report for a college. Mirrors
+ * listMonthlyReportRecipients() in the client, so every recipient the author
+ * can tick is also notified:
+ *  - the college's Head (for a counsellor's report),
+ *  - the college's Principal / Vice Principal,
+ *  - any admin that a Super Admin set up to receive that college's reports
+ *    (adminAccess.reportCollegeIds), whatever their designation.
+ */
+function isStaffReportRecipient(
+  recipient: FirebaseFirestore.DocumentData | undefined,
+  authorRole: unknown,
+  campusId: string,
+  collegeId: string,
+): boolean {
+  if (!recipient) return false;
+  if (authorRole === "counsellor" && recipient.role === "head") {
+    return recipient.campusId === campusId && recipient.collegeId === collegeId;
+  }
+  if (recipient.role !== "admin") return false;
+  const access = recipient.adminAccess as
+    | { designation?: string; scope?: string; campusIds?: string[]; collegeIds?: string[]; reportCollegeIds?: string[] }
+    | undefined;
+  if (access?.reportCollegeIds?.includes(collegeId)) return true;
+  return (
+    (access?.designation === "principal" || access?.designation === "vice-principal") &&
+    access.scope === "campuses" &&
+    access.campusIds?.includes(campusId) === true &&
+    access.collegeIds?.includes(collegeId) === true
+  );
+}
+
 export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
   { document: "counsellorMonthlyReports/{reportId}", retry: true },
   async (event) => {
@@ -1295,27 +1338,9 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
       return;
     }
 
-    const validRecipients = recipientSnaps.filter((recipientSnap) => {
-      const recipient = recipientSnap.data();
-      if (!recipient) return false;
-      if (uploadedByRole === "head") {
-        const access = recipient.adminAccess as
-          | { designation?: string; scope?: string; campusIds?: string[]; collegeIds?: string[] }
-          | undefined;
-        return (
-          recipient.role === "admin" &&
-          (access?.designation === "principal" || access?.designation === "vice-principal") &&
-          access.scope === "campuses" &&
-          access.campusIds?.includes(campusId) === true &&
-          access.collegeIds?.includes(collegeId) === true
-        );
-      }
-      return (
-        recipient.role === "head" &&
-        recipient.campusId === campusId &&
-        recipient.collegeId === collegeId
-      );
-    });
+    const validRecipients = recipientSnaps.filter((recipientSnap) =>
+      isStaffReportRecipient(recipientSnap.data(), uploadedByRole, campusId, collegeId),
+    );
 
     const month = typeof report.month === "number" ? report.month : 1;
     const year = typeof report.year === "number" ? report.year : new Date().getFullYear();

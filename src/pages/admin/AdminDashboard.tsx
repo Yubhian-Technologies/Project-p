@@ -149,6 +149,11 @@ export function AdminDashboard() {
     profile.adminAccess?.scope === "campuses" &&
     (profile.adminAccess.collegeIds?.length ?? 0) > 0 &&
     (profile.adminAccess?.designation === "principal" || profile.adminAccess?.designation === "vice-principal");
+  // Admins a Super Admin set up to receive some colleges' monthly staff reports
+  // (any designation) get the same read-only "Monthly Reports" tab a
+  // Principal/VP has.
+  const receivesStaffReports =
+    profile?.role === "admin" && (profile.adminAccess?.reportCollegeIds?.length ?? 0) > 0;
   const isAdministration =
     profile?.role === "admin" && profile.adminAccess?.designation === "administration";
   const hasAdministrationAssignment =
@@ -162,6 +167,7 @@ export function AdminDashboard() {
       profile.adminAccess?.designation === "administration" ||
       (!profile.adminAccess?.designation &&
         (!profile.adminAccess || profile.adminAccess.scope === "global")));
+  const canViewStaffReports = isPrincipalOrVp || receivesStaffReports;
   const allowedSections = profile?.adminAccess?.sections;
   // Assigned Principal/VP accounts also always get the section because they
   // are the only roles allowed to review and resolve.
@@ -198,7 +204,7 @@ export function AdminDashboard() {
             s.id === "overview" ||
             s.id === "campus-rankings" ||
             (s.id === "monthly-reports" && isConsolidatedReportRecipient) ||
-            (s.id === "staff-monthly-reports" && isPrincipalOrVp) ||
+            (s.id === "staff-monthly-reports" && canViewStaffReports) ||
             allowedSections.includes(s.id as (typeof allowedSections)[number]) ||
             (s.id === "serious-cases" && seesSeriousCasesRegardless) ||
             (s.id === "leave-approvals" && isPrincipalOrVp) ||
@@ -209,7 +215,7 @@ export function AdminDashboard() {
     (s) =>
       !(isCampusRestricted && s.id === "campuses") &&
       !(isCollegeScoped && !isAdministration && s.id === "monthly-reports") &&
-      !(s.id === "staff-monthly-reports" && !isPrincipalOrVp) &&
+      !(s.id === "staff-monthly-reports" && !canViewStaffReports) &&
       !(s.id === "leave-approvals" && !isPrincipalOrVp) &&
       !(s.id === "attendance" && !canManageAttendance),
   );
@@ -245,7 +251,7 @@ export function AdminDashboard() {
         ) {
           handleManagementSectionSelect("serious-cases", notification.bookingId);
         } else if (notification.type === "monthly_report_uploaded") {
-          if (isPrincipalOrVp) {
+          if (isPrincipalOrVp || (notification.reportKind === "staff" && canViewStaffReports)) {
             setActiveSection("staff-monthly-reports");
           } else if (visibleSections.some((section) => section.id === "monthly-reports")) {
             setActiveSection("monthly-reports");
@@ -255,7 +261,7 @@ export function AdminDashboard() {
         }
       }}
     >
-      {isAdministration && !hasAdministrationAssignment ? (
+      {isAdministration && profile?.adminAccess?.scope === "campuses" && !hasAdministrationAssignment ? (
         <div role="alert" className="bento-grid">
           <p>Your Administration account has no assigned campus and college. Ask a Super Admin to assign them before using the dashboard.</p>
         </div>
@@ -278,7 +284,7 @@ export function AdminDashboard() {
         />
       ) : effectiveActiveSection === "counsellor-worksheet" ? (
         <CounsellorWorksheetSection />
-      ) : effectiveActiveSection === "staff-monthly-reports" && isPrincipalOrVp ? (
+      ) : effectiveActiveSection === "staff-monthly-reports" && canViewStaffReports ? (
         <CollegeMonthlyReportsSection />
       ) : effectiveActiveSection === "monthly-reports" && (!isCollegeScoped || isAdministration) ? (
         <MonthlyReportsViewSection readOnly={isAdministration} />

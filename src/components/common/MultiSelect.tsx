@@ -31,6 +31,8 @@ export function MultiSelect({
   const containerRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const openRef = useRef(false);
+  openRef.current = open;
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
@@ -39,14 +41,19 @@ export function MultiSelect({
         setOpen(false);
       }
     }
+    // Capture phase + stopPropagation: while the list is open, Escape only
+    // closes the list. Otherwise the same keypress also reached the Modal's own
+    // Escape handler and closed the whole form with the dropdown.
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape" || !openRef.current) return;
+      event.stopPropagation();
+      setOpen(false);
     }
     document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, []);
 
@@ -74,7 +81,12 @@ export function MultiSelect({
         left,
         width,
         maxHeight: availableSpace,
-        top: opensBelow ? bounds.bottom + margin : Math.max(margin, bounds.top - availableSpace - margin),
+        // Opening upward: anchor the menu's BOTTOM edge to the control. Placing
+        // its top at (control top - maxHeight) left a short list floating far
+        // above the field it belongs to, over whatever sat in between.
+        ...(opensBelow
+          ? { top: bounds.bottom + margin }
+          : { bottom: window.innerHeight - bounds.top + margin }),
       });
     }
 
@@ -129,7 +141,7 @@ export function MultiSelect({
               className="md-multiselect__option"
               onClick={() => toggleValue(opt.value)}
             >
-              <input type="checkbox" checked={selected.includes(opt.value)} readOnly />
+              <input type="checkbox" checked={selected.includes(opt.value)} readOnly tabIndex={-1} />
               <span>{opt.label}</span>
             </li>
           ))}

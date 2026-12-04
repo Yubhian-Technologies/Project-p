@@ -60,6 +60,8 @@
 }
 
 .md-multiselect__menu {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 58, 138, 0.35) transparent;
   position: fixed;
   z-index: 1100;
   margin: 0;
@@ -102,6 +104,11 @@
   height: 16px;
   margin: 0;
   accent-color: #EA580C;
+  /* The whole row is the click target; the box is only an indicator, so it
+     never takes hover/focus of its own (which drew a pale halo around it). */
+  pointer-events: none;
+  outline: none;
+  box-shadow: none;
 }
 
 .md-multiselect__option span {

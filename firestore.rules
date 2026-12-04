@@ -47,15 +47,15 @@ service cloud.firestore {
         myProfile().adminAccess.get('designation', '') == 'administration';
     }
 
-    // True for super-admin, legacy/global admins, and admins with access to
-    // the requested campus. Administration accounts must be campus-scoped
-    // and have at least one assigned college.
+    // True for super-admin, legacy/global admins (Administration included),
+    // and admins with access to the requested campus. A campus-scoped
+    // Administration account must also have at least one assigned college.
     function adminCanAccessCampus(campusId) {
       return isSignedIn() && (
         myRole() == 'super-admin' ||
         (myRole() == 'admin' && (
           !('adminAccess' in myProfile()) ||
-          (!isAdministrationAdmin() && myProfile().adminAccess.scope == 'global') ||
+          myProfile().adminAccess.scope == 'global' ||
           (myProfile().adminAccess.scope == 'campuses' &&
             campusId in myProfile().adminAccess.get('campusIds', []) &&
             (!isAdministrationAdmin() ||
@@ -93,11 +93,16 @@ service cloud.firestore {
     // reports from colleges explicitly assigned to them.
     function monthlyReportAdminCanAccessCollege(campusId, collegeId) {
       return isSignedIn() && myRole() == 'admin' &&
-        'adminAccess' in myProfile() &&
-        myProfile().adminAccess.scope == 'campuses' &&
-        myProfile().adminAccess.designation in ['principal', 'vice-principal', 'administration'] &&
-        campusId in myProfile().adminAccess.campusIds &&
-        collegeId in myProfile().adminAccess.collegeIds;
+        'adminAccess' in myProfile() && (
+          (myProfile().adminAccess.get('scope', '') == 'campuses' &&
+            myProfile().adminAccess.get('designation', '') in ['principal', 'vice-principal', 'administration'] &&
+            campusId in myProfile().adminAccess.get('campusIds', []) &&
+            collegeId in myProfile().adminAccess.get('collegeIds', [])) ||
+          // Any admin a Super Admin set up to receive this college's reports
+          // (read-only; the file itself is still only readable by recipients
+          // the author actually ticked — see storage.rules).
+          collegeId in myProfile().adminAccess.get('reportCollegeIds', [])
+        );
     }
 
     // Leave decisions belong only to a Principal/VP assigned to the

@@ -18,7 +18,32 @@ import { attachmentMetadata } from "../../utils/attachmentMetadata";
 export type MonthlyStaffReportStatus = "pending" | "verified";
 
 export type MonthlyReportAuthorRole = "counsellor" | "head";
-export type MonthlyReportRecipientRole = MonthlyReportAuthorRole | "principal" | "vice-principal";
+export type MonthlyReportRecipientRole =
+  | MonthlyReportAuthorRole
+  | "principal"
+  | "vice-principal"
+  | "administration"
+  | "management"
+  | "admin";
+
+export const MONTHLY_REPORT_RECIPIENT_LABELS: Record<MonthlyReportRecipientRole, string> = {
+  counsellor: "Counsellor",
+  head: "Head",
+  principal: "Principal",
+  "vice-principal": "Vice Principal",
+  administration: "Administration",
+  management: "Management",
+  admin: "Admin",
+};
+
+function recipientRoleOf(designation: string | undefined): MonthlyReportRecipientRole {
+  return designation === "principal" ||
+    designation === "vice-principal" ||
+    designation === "administration" ||
+    designation === "management"
+    ? designation
+    : "admin";
+}
 
 export interface MonthlyReportRecipient {
   uid: string;
@@ -79,20 +104,22 @@ const [headsRes, adminsRes] = await Promise.all([
     }));
   const adminRecipients: MonthlyReportRecipient[] = admins
     .filter((admin) => {
-      const designation = admin.adminAccess?.designation;
+      if (!admin.uid || !(admin.displayName || admin.email)) return false;
+      const access = admin.adminAccess;
+      // A Super Admin set this admin up to receive this college's reports.
+      if (access?.reportCollegeIds?.includes(collegeId)) return true;
+      // The college's own Principal / Vice Principal.
       return Boolean(
-        admin.uid &&
-          (admin.displayName || admin.email) &&
-          (designation === "principal" || designation === "vice-principal") &&
-          admin.adminAccess?.scope === "campuses" &&
-          admin.adminAccess.campusIds?.includes(campusId) &&
-          admin.adminAccess.collegeIds?.includes(collegeId),
+        (access?.designation === "principal" || access?.designation === "vice-principal") &&
+          access.scope === "campuses" &&
+          access.campusIds?.includes(campusId) &&
+          access.collegeIds?.includes(collegeId),
       );
     })
     .map((admin) => ({
       uid: admin.uid,
       name: admin.displayName || admin.email,
-      role: admin.adminAccess?.designation === "principal" ? "principal" : "vice-principal",
+      role: recipientRoleOf(admin.adminAccess?.designation),
       defaultSelected: false,
     }));
 
@@ -270,6 +297,26 @@ export async function listMonthlyStaffReportsForRecipient(
         ),
       ),
     ]),
+  );
+  const byId = new Map<string, MonthlyStaffReport>();
+  for (const snapshot of snapshots) {
+    snapshot.docs.forEach((d) => byId.set(d.id, docToReport(d.id, d.data())));
+  }
+  return sortByUploadedAtDesc([...byId.values()]);
+}
+
+/** Reports shared with this admin from the colleges they were set up to receive
+    (adminAccess.reportCollegeIds). One query per college: Firestore can only
+    prove the read rule for a query that pins collegeId to a single value. */
+export async function listMonthlyStaffReportsForReportColleges(
+  uid: string,
+  collegeIds: string[],
+): Promise<MonthlyStaffReport[]> {
+  const reports = collection(db, COLLECTION);
+  const snapshots = await Promise.all(
+    [...new Set(collegeIds)].map((collegeId) =>
+      getDocs(query(reports, where("collegeId", "==", collegeId), where("recipientUids", "array-contains", uid))),
+    ),
   );
   const byId = new Map<string, MonthlyStaffReport>();
   for (const snapshot of snapshots) {

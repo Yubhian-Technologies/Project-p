@@ -1,7 +1,7 @@
 .admins-management__section-checklist {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 18px;
 }
 
 .admins-management__section-checkbox {
@@ -11,6 +11,76 @@
   font-size: 13px;
   color: var(--neu-text-primary, #2D3748);
   cursor: pointer;
+}
+
+/* Checkboxes inside a .logins-management__field would otherwise inherit that
+   rule's text-input styling (full width, padding, border, white fill), which
+   stretched the box and pushed its label away. This makes every checkbox row
+   in the admin forms look the same: a compact box with its label beside it. */
+.logins-management__field .admins-management__section-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--neu-text-primary, #2D3748);
+  cursor: pointer;
+}
+
+.logins-management__field .admins-management__section-checkbox input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  accent-color: #1E3A8A;
+  cursor: pointer;
+}
+
+.logins-management__field .admins-management__section-checkbox input[type="checkbox"]:focus-visible {
+  outline: 2px solid #1E3A8A;
+  outline-offset: 2px;
+}
+
+.report-recipient__toggle {
+  align-self: flex-start;
+}
+
+/* A disabled option (e.g. Campus Management for a campus-restricted admin)
+   reads as clearly unavailable, not as a broken empty box. */
+.logins-management__field .admins-management__section-checkbox:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The "receive reports" pickers sit in their own tinted panel under the
+   checkbox, with room to breathe. */
+.report-recipient__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(30, 58, 138, 0.04);
+  border: 1px solid rgba(30, 58, 138, 0.1);
+}
+
+.report-recipient__panel .logins-management__hint {
+  margin: 0;
+}
+
+/* Section headings that aren't a <label> (e.g. "Visible sections") match the
+   form's label style instead of falling back to the page's body text. */
+.logins-management__label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--neu-text-muted, #718096);
 }
 
 .admins-management__section-checkbox input[type="checkbox"]:disabled {

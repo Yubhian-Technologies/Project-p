@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import {
   listMonthlyStaffReportsForRecipient,
+  listMonthlyStaffReportsForReportColleges,
   type MonthlyStaffReport,
 } from "../../services/firebase/counsellorMonthlyReports";
 import "./CollegeMonthlyReportsSection.css";
@@ -24,6 +25,11 @@ export function CollegeMonthlyReportsSection() {
     : profile?.collegeId
       ? [profile.collegeId]
       : [];
+  const designation = profile?.adminAccess?.designation;
+  const usesCollegeScope =
+    designation === "principal" || designation === "vice-principal" || designation === "administration";
+  const reportCollegeIds = profile?.adminAccess?.reportCollegeIds ?? [];
+  const reportCollegeKey = reportCollegeIds.join(",");
   const scopeKey = `${campusIds.join(",")}|${collegeIds.join(",")}`;
   const [campusKey, collegeKey] = scopeKey.split("|");
   const scopes = useMemo(
@@ -44,7 +50,18 @@ export function CollegeMonthlyReportsSection() {
     }
 
     setLoading(true);
-    listMonthlyStaffReportsForRecipient(profile.uid, scopes)
+    // Principal/VP/Administration are tied to colleges through their own
+    // access (scopes); anyone else only sees what they were set up to receive.
+    // Both sources are merged — and the college-scoped query is skipped for the
+    // others, since the read rule would refuse it.
+    Promise.all([
+      usesCollegeScope && scopes.length > 0 ? listMonthlyStaffReportsForRecipient(profile.uid, scopes) : [],
+      reportCollegeIds.length > 0 ? listMonthlyStaffReportsForReportColleges(profile.uid, reportCollegeIds) : [],
+    ])
+      .then(([scoped, shared]) => {
+        const byId = new Map([...scoped, ...shared].map((r) => [r.id, r]));
+        return [...byId.values()].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+      })
       .then((items) => {
         if (active) {
           setReports(items);
@@ -62,14 +79,15 @@ export function CollegeMonthlyReportsSection() {
     return () => {
       active = false;
     };
-  }, [profile?.uid, scopes]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.uid, scopes, reportCollegeKey, usesCollegeScope]);
 
   return (
     <section className="college-reports">
       <header className="college-reports__header">
         <div>
           <h2>Monthly Reports Shared With You</h2>
-          <p>Reports from your assigned college(s), shared directly by a Head or Counsellor.</p>
+          <p>Reports from your colleges, shared directly with you by a Head or Counsellor.</p>
         </div>
         <span className="college-reports__count">{reports.length} report{reports.length === 1 ? "" : "s"}</span>
       </header>

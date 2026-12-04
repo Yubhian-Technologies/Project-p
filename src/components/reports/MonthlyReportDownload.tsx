@@ -9,6 +9,7 @@ import {
   type CampusMonthlyAnalytics,
   type CounsellorMonthlyAnalytics,
 } from "../../utils/monthlyReportData";
+import { MONTHLY_REPORT_RECIPIENT_LABELS } from "../../services/firebase/counsellorMonthlyReports";
 import type { MonthlyReportRecipient } from "../../services/firebase/counsellorMonthlyReports";
 import type { ReportSection } from "../../types/report";
 import { Card } from "../common/Card";
@@ -429,11 +430,7 @@ export function MonthlyReportDownload({
                   />
                   <span>{recipient.name}</span>
                   <small>
-                    {recipient.role === "head"
-                      ? "Head"
-                      : recipient.role === "principal"
-                        ? "Principal"
-                        : "Vice Principal"}
+                    {MONTHLY_REPORT_RECIPIENT_LABELS[recipient.role]}
                   </small>
                 </label>
               ))

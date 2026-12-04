@@ -12,6 +12,13 @@ import { ADMIN_SECTIONS, ADMIN_DESIGNATIONS } from "../../config/roles";
 import type { Campus } from "../../types/campus";
 import type { College } from "../../types/college";
 import type { AdminDesignation, AdminSectionId } from "../../types/user";
+import {
+  ReportRecipientFields,
+  reportRecipientAccessFields,
+  reportRecipientIsIncomplete,
+  reportRecipientValueFrom,
+} from "./ReportRecipientFields";
+import type { ReportRecipientValue } from "./ReportRecipientFields";
 import "./LoginsManagementSection.css";
 import "./AdminsManagementSection.css";
 
@@ -30,6 +37,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
   const [designation, setDesignation] = useState<"" | AdminDesignation>("");
   const [campusIds, setCampusIds] = useState<string[]>([]);
   const [collegeIds, setCollegeIds] = useState<string[]>([]);
+  const [reportRecipient, setReportRecipient] = useState<ReportRecipientValue>(reportRecipientValueFrom(undefined));
   const [sections, setSections] = useState<AdminSectionId[]>(ADMIN_SECTIONS.map((s) => s.id));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,9 +85,6 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
   function handleDesignationChange(value: string) {
     const next = value as "" | AdminDesignation;
     setDesignation(next);
-    if (next === "administration" && scope === "global") {
-      handleScopeChange("campuses");
-    }
     if (next === "principal" || next === "vice-principal") {
       setSections((prev) => prev.filter((s) => s !== "monthly-reports"));
     }
@@ -101,6 +106,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
           scope,
           ...(designation ? { designation } : {}),
           ...(scope === "campuses" ? { campusIds, ...(collegeIds.length > 0 ? { collegeIds } : {}) } : {}),
+          ...reportRecipientAccessFields(reportRecipient),
           sections,
         },
       });
@@ -118,11 +124,17 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
     value: c.id,
     label: campusIds.length > 1 ? `${c.name} (${campusNameById.get(c.campusId) ?? "?"})` : c.name,
   }));
-  const canSubmit =
-    !saving &&
-    (scope === "global" || (campusIds.length > 0 && collegeIds.length > 0)) &&
-    (!isAdministration || (scope === "campuses" && campusIds.length > 0 && collegeIds.length > 0)) &&
-    sections.length > 0;
+  // Why Save is unavailable, in plain words — shown under the button so a
+  // disabled button is never a mystery. null = the form can be saved.
+  const saveBlockedReason: string | null =
+    scope === "campuses" && (campusIds.length === 0 || collegeIds.length === 0)
+      ? "Under Access, pick at least one campus and one college."
+      : reportRecipientIsIncomplete(reportRecipient)
+        ? "Pick at least one campus and college to receive reports from, or untick “Can receive monthly reports”."
+        : sections.length === 0
+          ? "Tick at least one visible section."
+          : null;
+  const canSubmit = !saving && saveBlockedReason === null;
 
   return (
     <Modal title="Add Admin" onClose={onClose}>
@@ -179,7 +191,7 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
         <div className="logins-management__field">
           <label htmlFor="add-admin-scope">Access</label>
           <Select id="add-admin-scope" value={scope} onChange={handleScopeChange}>
-            <option value="global" disabled={isAdministration}>Global — all campuses</option>
+            <option value="global">Global — all campuses</option>
             <option value="campuses">Specific campuses</option>
           </Select>
         </div>
@@ -216,8 +228,9 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
             )}
           </div>
         )}
+        <ReportRecipientFields idPrefix="add-admin" value={reportRecipient} onChange={setReportRecipient} />
         <div className="logins-management__field">
-          <span>Visible sections</span>
+          <span className="logins-management__label">Visible sections</span>
           <div className="admins-management__section-checklist">
             {ADMIN_SECTIONS.map((section) => (
               <label key={section.id} className="admins-management__section-checkbox">
@@ -236,6 +249,11 @@ export function AddAdminModal({ onClose, onCreated }: AddAdminModalProps) {
           </div>
         </div>
         {error && <p className="logins-management__error">{error}</p>}
+        {saveBlockedReason && !saving && (
+          <p className="logins-management__error" role="status">
+            {saveBlockedReason}
+          </p>
+        )}
         <Button type="submit" disabled={!canSubmit}>
           {saving ? "Creating…" : "Create admin"}
         </Button>

@@ -60,6 +60,8 @@
 }
 
 .md-select__menu {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 58, 138, 0.35) transparent;
   position: fixed;
   z-index: 1000000;
   box-sizing: border-box;
