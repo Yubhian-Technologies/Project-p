@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "../common/Modal";
 import { Button } from "../common/Button";
 import { Select } from "../common/Select";
@@ -24,6 +24,9 @@ interface AddSessionModalProps {
   /** The counsellor's existing clients (offline clients and students they have
       already seen), offered as name suggestions. */
   existingClients?: ExistingClient[];
+  /** Opens the form already linked to this client (from their profile's "+ Add
+      Session"): name filled in and their saved details loaded; only the time is left. */
+  initialClient?: ExistingClient;
   onClose: () => void;
   onAdded: () => void;
 }
@@ -36,8 +39,14 @@ function toDateTimeLocalValue(epochMs: number): string {
 
 // Single-session counterpart to ImportSessionsModal: logs one offline session
 // straight into Completed, and optionally books the follow-up.
-export function AddSessionModal({ counsellor, existingClients = [], onClose, onAdded }: AddSessionModalProps) {
-  const [clientName, setClientName] = useState("");
+export function AddSessionModal({
+  counsellor,
+  existingClients = [],
+  initialClient,
+  onClose,
+  onAdded,
+}: AddSessionModalProps) {
+  const [clientName, setClientName] = useState(initialClient?.name ?? "");
   const [contact, setContact] = useState("");
   const [occupation, setOccupation] = useState<"student" | "professional">("student");
   const [sessionAt, setSessionAt] = useState("");
@@ -53,8 +62,8 @@ export function AddSessionModal({ counsellor, existingClients = [], onClose, onA
   const [error, setError] = useState("");
   // Set when an existing client was picked from the suggestions; cleared as
   // soon as the name is edited (that means a different/new client).
-  const [linkedClient, setLinkedClient] = useState<ExistingClient | null>(null);
-  const [loadingClient, setLoadingClient] = useState(false);
+  const [linkedClient, setLinkedClient] = useState<ExistingClient | null>(initialClient ?? null);
+  const [loadingClient, setLoadingClient] = useState(Boolean(initialClient));
 
   const nowValue = toDateTimeLocalValue(Date.now());
   const sessionTime = sessionAt ? new Date(sessionAt).getTime() : NaN;
@@ -75,6 +84,10 @@ export function AddSessionModal({ counsellor, existingClients = [], onClose, onA
   async function handlePickExisting(client: ExistingClient) {
     setLinkedClient(client);
     setClientName(client.name);
+    await loadClientDetails(client);
+  }
+
+  async function loadClientDetails(client: ExistingClient) {
     setLoadingClient(true);
     try {
       // Their saved details come from their most recent session; whatever is
@@ -91,6 +104,12 @@ export function AddSessionModal({ counsellor, existingClients = [], onClose, onA
       setLoadingClient(false);
     }
   }
+
+  // Opened from a client's profile: load their saved details once, on open.
+  useEffect(() => {
+    if (initialClient) void loadClientDetails(initialClient);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleNameChange(text: string) {
     setClientName(text);

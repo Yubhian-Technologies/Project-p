@@ -90,6 +90,13 @@
   gap: 12px;
 }
 
+.client-sessions__summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
 .client-sessions__profile-name {
   margin: 0;
   font-size: 20px;

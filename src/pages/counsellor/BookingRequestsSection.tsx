@@ -30,6 +30,7 @@ import {
   getFollowUpHistory,
   notifyHeadTransferSessionCancelled,
   suggestSsiTest,
+  applyClientMerge,
 } from "../../services/firebase/bookings";
 import { createSeriousCase, getSeriousCaseForBooking } from "../../services/firebase/seriousCases";
 import type { Booking } from "../../types/booking";
@@ -41,7 +42,8 @@ import { RequestCard } from "../../components/booking/RequestCard";
 import { RequestDetailModal } from "../../components/booking/RequestDetailModal";
 import { SessionHistoryModal } from "../../components/booking/SessionHistoryModal";
 import { ClientSessionsView } from "../../components/booking/ClientSessionsView";
-import { groupSessionsByClient, listExistingClients } from "../../utils/clientSessions";
+import { groupSessionsByClient, listExistingClients, planClientMerge } from "../../utils/clientSessions";
+import { EditClientModal } from "../../components/booking/EditClientModal";
 import "./BookingRequestsSection.css";
 
 const AddSessionModal = lazy(() =>
@@ -104,6 +106,9 @@ interface BookingRequestsSectionProps {
    *  open again — without this, the target id never clears and the chat
    *  auto-opens every single time that booking is revisited. */
   onChatAutoOpenConsumed?: () => void;
+  /** Tells the dashboard whether a client's profile is open, so it can hide the
+   *  page-level Add Session / Import Sessions buttons while one is. */
+  onClientProfileChange?: (open: boolean) => void;
 }
 
 export function BookingRequestsSection({
@@ -114,6 +119,7 @@ export function BookingRequestsSection({
   initialSelectedId,
   autoOpenChatBookingId,
   onChatAutoOpenConsumed,
+  onClientProfileChange,
 }: BookingRequestsSectionProps) {
   const { currentUser, profile } = useAuth();
   const { includes: inAcademicYear } = useAcademicYear();
@@ -133,6 +139,17 @@ export function BookingRequestsSection({
   const [completedFilterMonth, setCompletedFilterMonth] = useState(0);
   const [completedFilterYear, setCompletedFilterYear] = useState(0);
   const [completedClientId, setCompletedClientId] = useState<string | null>(null);
+  // Client profile actions: "Edit" (rename / merge duplicates) and "+ Add Session".
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [addSessionClientId, setAddSessionClientId] = useState<string | null>(null);
+
+  // While a client's profile is open, the page header's Add Session / Import
+  // Sessions don't apply (the profile has its own "+ Add Session") — hide them.
+  const clientProfileOpen = activeTab === "completed" && completedClientId !== null;
+  useEffect(() => {
+    onClientProfileChange?.(clientProfileOpen);
+    return () => onClientProfileChange?.(false);
+  }, [clientProfileOpen, onClientProfileChange]);
   const [cancelledFilterMonth, setCancelledFilterMonth] = useState(0);
   const [cancelledFilterYear, setCancelledFilterYear] = useState(0);
   const [missedFilterMonth, setMissedFilterMonth] = useState(0);
@@ -345,6 +362,12 @@ export function BookingRequestsSection({
   // Looked up from the full, unfiltered list so the modal stays open and correct
   // even if the booking's status change moves it into a different tab bucket.
   const selectedBooking = bookings.find((b) => b.id === selectedId) ?? null;
+
+  const existingClients = listExistingClients(bookings, userNames, userPhotos);
+  const editingClient = editingClientId ? (existingClients.find((c) => c.userId === editingClientId) ?? null) : null;
+  const addSessionClient = addSessionClientId
+    ? (existingClients.find((c) => c.userId === addSessionClientId) ?? null)
+    : null;
   const showViewSummary =
     !!selectedBooking?.followUpOfBookingId && UPCOMING_STATUSES.includes(selectedBooking.status);
 
@@ -467,6 +490,8 @@ export function BookingRequestsSection({
               userNames={userNames}
               userPhotos={userPhotos}
               onOpenSession={setSelectedId}
+              onEditClient={(c) => setEditingClientId(c.userId)}
+              onAddSession={(c) => setAddSessionClientId(c.userId)}
             />
           )}
         </>
@@ -717,15 +742,37 @@ export function BookingRequestsSection({
         />
       )}
 
-      {addSessionOpen && currentUser && (
+      {(addSessionOpen || addSessionClient) && currentUser && (
         <Suspense fallback={null}>
           <AddSessionModal
+            key={addSessionClient?.userId ?? "new"}
             counsellor={{ uid: currentUser.uid, email: profile?.email ?? "", campusId: profile?.campusId }}
-            existingClients={listExistingClients(bookings, userNames, userPhotos)}
-            onClose={() => onAddSessionClose?.()}
+            existingClients={existingClients}
+            initialClient={addSessionClient ?? undefined}
+            onClose={() => {
+              onAddSessionClose?.();
+              setAddSessionClientId(null);
+            }}
             onAdded={refresh}
           />
         </Suspense>
+      )}
+
+      {editingClient && (
+        <EditClientModal
+          clientName={editingClient.name}
+          candidates={existingClients.filter((c) => !c.isAppUser && c.userId !== editingClient.userId)}
+          onClose={() => setEditingClientId(null)}
+          onSave={async ({ name, mergeUserIds }) => {
+            // All of the counsellor's bookings for these clients move under one
+            // client id and the one chosen name — not only the filtered ones.
+            const plan = planClientMerge(bookings, [editingClient.userId, ...mergeUserIds], name);
+            await applyClientMerge(plan, name);
+            await refresh();
+            setCompletedClientId(plan.canonicalUserId);
+            setEditingClientId(null);
+          }}
+        />
       )}
 
       {importOpen && currentUser && (

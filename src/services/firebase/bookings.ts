@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "./config";
@@ -19,6 +20,7 @@ import { createNotification } from "./notifications";
 import type { OfflineSessionRow } from "../../utils/offlineSessionImport";
 import { clientDisplayLabel, syntheticClientId } from "../../utils/offlineSessionImport";
 import { formatDateTimeDMY } from "../../utils/formatDate";
+import type { ClientMergePlan } from "../../utils/clientSessions";
 
 export const SESSION_DURATION_MINUTES = 90;
 export const SESSION_DURATION_LABEL = `${Math.floor(SESSION_DURATION_MINUTES / 60)}h ${SESSION_DURATION_MINUTES % 60}m`;
@@ -931,6 +933,30 @@ export async function scheduleCompensationSession(
     updatedAt: Date.now(),
   });
   return newBookingId;
+}
+
+/**
+ * Applies a client merge/rename (see planClientMerge): moves the listed bookings
+ * under one client id and name, in atomic batches, then updates the name kept in
+ * each booking's private intake (shown as the chat title). Each booking keeps its
+ * previous client id in `mergedFromUserId`. Only the counsellor's own bookings are
+ * passed in, which is also what the Firestore rules allow them to update.
+ */
+export async function applyClientMerge(plan: ClientMergePlan, name: string): Promise<number> {
+  const BATCH_SIZE = 400;
+  for (let i = 0; i < plan.bookingUpdates.length; i += BATCH_SIZE) {
+    const batch = writeBatch(db);
+    for (const u of plan.bookingUpdates.slice(i, i + BATCH_SIZE)) {
+      batch.update(doc(db, "bookings", u.id), {
+        userId: u.userId,
+        userEmail: u.userEmail,
+        ...(u.mergedFromUserId ? { mergedFromUserId: u.mergedFromUserId } : {}),
+      });
+    }
+    await batch.commit();
+  }
+  await Promise.all(plan.bookingUpdates.map((u) => setDoc(intakeDocRef(u.id), { username: name }, { merge: true })));
+  return plan.bookingUpdates.length;
 }
 
 /** A session for this client at this exact date and time is already on record. */

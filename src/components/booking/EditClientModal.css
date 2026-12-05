@@ -1,0 +1,119 @@
+.edit-client {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.edit-client__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.edit-client__field > label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neu-text-muted, #718096);
+}
+
+.edit-client__field input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.edit-client__hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748B;
+}
+
+.edit-client__link {
+  align-self: flex-start;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E3A8A;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.edit-client__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(46, 43, 39, 0.08);
+  background: #FFFFFF;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 58, 138, 0.35) transparent;
+}
+
+.edit-client__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  font-size: 14px;
+  color: #0F172A;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.edit-client__row:hover {
+  background: rgba(30, 58, 138, 0.06);
+}
+
+.edit-client__row input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #1E3A8A;
+  cursor: pointer;
+}
+
+.edit-client__row-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.edit-client__badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1E3A8A;
+  background: rgba(30, 58, 138, 0.1);
+}
+
+.edit-client__row-count {
+  flex: none;
+  font-size: 12px;
+  color: #64748B;
+  white-space: nowrap;
+}
+
+.edit-client__error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #B91C1C;
+}
+
+.edit-client__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

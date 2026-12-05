@@ -22,6 +22,10 @@ interface ClientSessionsViewProps {
   userNames: Map<string, string>;
   userPhotos: Map<string, string>;
   onOpenSession: (bookingId: string) => void;
+  /** Edit / merge the open client — offered for offline clients only. */
+  onEditClient?: (client: ClientGroup) => void;
+  /** Add a session for the open client, with their details already filled in. */
+  onAddSession?: (client: ClientGroup) => void;
 }
 
 /** Down-pointing chevron; the CSS rotates it for "open" and for the row's "go" arrow. */
@@ -56,6 +60,8 @@ export function ClientSessionsView({
   userNames,
   userPhotos,
   onOpenSession,
+  onEditClient,
+  onAddSession,
 }: ClientSessionsViewProps) {
   const [intakes, setIntakes] = useState<Intakes>(new Map());
   const requested = useRef<Set<string>>(new Set());
@@ -89,6 +95,8 @@ export function ClientSessionsView({
         ensureIntake={ensureIntake}
         onBack={() => onSelect(null)}
         onOpenSession={onOpenSession}
+        onEditClient={onEditClient}
+        onAddSession={onAddSession}
       />
     );
   }
@@ -128,6 +136,8 @@ interface ClientProfileProps {
   ensureIntake: (bookingId: string) => void;
   onBack: () => void;
   onOpenSession: (bookingId: string) => void;
+  onEditClient?: (client: ClientGroup) => void;
+  onAddSession?: (client: ClientGroup) => void;
 }
 
 function ClientProfile({
@@ -140,6 +150,8 @@ function ClientProfile({
   ensureIntake,
   onBack,
   onOpenSession,
+  onEditClient,
+  onAddSession,
 }: ClientProfileProps) {
   const [newestFirst, setNewestFirst] = useState(true);
   // The newest session starts expanded, like the reference design.
@@ -166,6 +178,18 @@ function ClientProfile({
           <span className="client-sessions__count">
             {sessionCountLabel(client.sessions.length)} ({periodLabel})
           </span>
+          <div className="client-sessions__summary-actions">
+            {onEditClient && client.userId.startsWith("offline:") && (
+              <Button type="button" variant="outlined" onClick={() => onEditClient(client)}>
+                Edit
+              </Button>
+            )}
+            {onAddSession && (
+              <Button type="button" onClick={() => onAddSession(client)}>
+                + Add Session
+              </Button>
+            )}
+          </div>
         </div>
         <dl className="client-sessions__details">
           <div>

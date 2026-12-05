@@ -134,6 +134,9 @@ export function CounsellorDashboard() {
   const [activeSection, setActiveSection] = useState("overview");
   const [showImport, setShowImport] = useState(false);
   const [showAddSession, setShowAddSession] = useState(false);
+  // True while a client's profile is open inside Requests → Completed; the header's
+  // Add Session / Import Sessions buttons are hidden then.
+  const [clientProfileOpen, setClientProfileOpen] = useState(false);
   const [pendingBookingId, setPendingBookingId] = useState<string | undefined>();
   const [chatBookingId, setChatBookingId] = useState<string | undefined>();
   const gamesRef = useRef<GamesSectionHandle>(null);
@@ -199,7 +202,7 @@ export function CounsellorDashboard() {
         ) : undefined
       }
       headerAction={
-        activeSection === "requests" ? (
+        activeSection === "requests" && !clientProfileOpen ? (
           <>
             <Button type="button" variant="outlined" onClick={() => setShowAddSession(true)}>
               Add Session
@@ -224,6 +227,7 @@ export function CounsellorDashboard() {
           onImportClose={() => setShowImport(false)}
           addSessionOpen={showAddSession}
           onAddSessionClose={() => setShowAddSession(false)}
+          onClientProfileChange={setClientProfileOpen}
           initialSelectedId={pendingBookingId}
           autoOpenChatBookingId={chatBookingId}
           onChatAutoOpenConsumed={() => setChatBookingId(undefined)}

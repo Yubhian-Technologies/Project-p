@@ -68,6 +68,9 @@ export interface Booking {
   durationMinutes: number;
   outcome?: BookingOutcome;
   followUpOfBookingId?: string;
+  /** Set when this booking's client was merged into another (Edit client → merge):
+      the client id it had before, kept so the merge can be traced or undone. */
+  mergedFromUserId?: string;
   cancelledBy?: "user" | "counsellor";
   cancellationReason?: string;
   missedReason?: string;

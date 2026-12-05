@@ -1,4 +1,5 @@
 import type { Booking } from "../types/booking";
+import { isContactBasedClientId } from "./offlineSessionImport";
 
 export interface ClientGroup {
   userId: string;
@@ -76,6 +77,41 @@ export function listExistingClients(
     });
   }
   return clients.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Case- and spacing-insensitive form of a client's name, for spotting likely duplicates. */
+export function normalizeClientName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export interface ClientMergePlan {
+  /** The one client id every merged session ends up under. */
+  canonicalUserId: string;
+  bookingUpdates: { id: string; userId: string; userEmail: string; mergedFromUserId?: string }[];
+}
+
+/**
+ * Plans merging offline clients into one: every booking of the listed clients
+ * moves under a single id and takes the one chosen name. `clientIds[0]` is the
+ * client being edited. The kept id is a contact-based one if any of them has it
+ * (stable, and re-derivable from the contact), otherwise the edited client's own.
+ * Only offline clients are touched — an app student has a real account.
+ */
+export function planClientMerge(bookings: Booking[], clientIds: string[], name: string): ClientMergePlan {
+  const ids = [...new Set(clientIds)].filter((id) => id.startsWith("offline:"));
+  const canonicalUserId = ids.find(isContactBasedClientId) ?? ids[0];
+  const idSet = new Set(ids);
+  return {
+    canonicalUserId,
+    bookingUpdates: bookings
+      .filter((b) => idSet.has(b.userId))
+      .map((b) => ({
+        id: b.id,
+        userId: canonicalUserId,
+        userEmail: name,
+        ...(b.userId !== canonicalUserId ? { mergedFromUserId: b.mergedFromUserId ?? b.userId } : {}),
+      })),
+  };
 }
 
 export function sessionCountLabel(count: number): string {

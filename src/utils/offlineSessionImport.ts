@@ -274,6 +274,13 @@ export function buildOfflineSessionRow(
  * contact info (email or phone) — two different real clients can share a name,
  * so a name-only fallback would silently merge unrelated people's histories.
  */
+/** True for an id built from a real email/phone ("offline:asha@x.com",
+    "offline:9876543210"); false for a random one (a client entered with no contact). */
+export function isContactBasedClientId(id: string): boolean {
+  const rest = id.startsWith("offline:") ? id.slice("offline:".length) : "";
+  return rest.includes("@") || /^\d{6,}$/.test(rest);
+}
+
 export function syntheticClientId(email: string | undefined, phone: string): string {
   const normalizedEmail = email ? email.toLowerCase().trim() : "";
   const normalizedPhone = phone.replace(/\D/g, "");
