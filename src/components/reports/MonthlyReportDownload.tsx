@@ -9,8 +9,9 @@ import {
   type CampusMonthlyAnalytics,
   type CounsellorMonthlyAnalytics,
 } from "../../utils/monthlyReportData";
-import { MONTHLY_REPORT_RECIPIENT_LABELS } from "../../services/firebase/counsellorMonthlyReports";
 import type { MonthlyReportRecipient } from "../../services/firebase/counsellorMonthlyReports";
+import { useRecipientSelection } from "../../hooks/useRecipientSelection";
+import { ReportRecipientPicker } from "./ReportRecipientPicker";
 import type { ReportSection } from "../../types/report";
 import { Card } from "../common/Card";
 import { Button } from "../common/Button";
@@ -79,20 +80,8 @@ export function MonthlyReportDownload({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [analyticsResult, setAnalyticsResult] = useState<MonthlyAnalyticsResult | null>(null);
-  const [recipientSelection, setRecipientSelection] = useState<{
-    optionsKey: string;
-    recipientUids: string[];
-  } | null>(null);
-  const recipientOptionsKey = recipientOptions.map((recipient) => recipient.uid).join("|");
-  const defaultRecipientUidsKey = recipientOptions
-    .filter((recipient) => recipient.defaultSelected)
-    .map((recipient) => recipient.uid)
-    .join("|");
-  const selectedRecipientUids = recipientSelection?.optionsKey === recipientOptionsKey
-    ? recipientSelection.recipientUids
-    : defaultRecipientUidsKey
-      ? defaultRecipientUidsKey.split("|")
-      : [];
+  const { selected: selectedRecipientUids, setSelected: setSelectedRecipientUids } =
+    useRecipientSelection(recipientOptions);
 
   useEffect(() => {
     let active = true;
@@ -404,40 +393,21 @@ export function MonthlyReportDownload({
         </div>
 
         {onSubmitReport && (
-          <fieldset
-            className="monthly-report-download__recipients"
+          <ReportRecipientPicker
+            options={recipientOptions}
+            selectedUids={selectedRecipientUids}
+            onChange={setSelectedRecipientUids}
             disabled={busy || recipientsLoading || reportHistoryLoading || Boolean(reportHistoryError)}
-          >
-            <legend>Send this report to</legend>
-            {reportHistoryError ? (
-              <p role="alert">{reportHistoryError}</p>
-            ) : reportHistoryLoading ? (
-              <p>Checking your previously shared reports…</p>
-            ) : recipientsLoading ? (
-              <p>Loading recipients for your college…</p>
-            ) : recipientOptions.length > 0 ? (
-              recipientOptions.map((recipient) => (
-                <label key={recipient.uid} className="monthly-report-download__recipient">
-                  <input
-                    type="checkbox"
-                    checked={selectedRecipientUids.includes(recipient.uid)}
-                    onChange={(event) => {
-                      const recipientUids = event.target.checked
-                        ? [...selectedRecipientUids, recipient.uid]
-                        : selectedRecipientUids.filter((uid) => uid !== recipient.uid);
-                      setRecipientSelection({ optionsKey: recipientOptionsKey, recipientUids });
-                    }}
-                  />
-                  <span>{recipient.name}</span>
-                  <small>
-                    {MONTHLY_REPORT_RECIPIENT_LABELS[recipient.role]}
-                  </small>
-                </label>
-              ))
-            ) : (
-              <p>No eligible report recipients are assigned to your college.</p>
-            )}
-          </fieldset>
+            message={
+              reportHistoryError
+                ? { text: reportHistoryError, alert: true }
+                : reportHistoryLoading
+                  ? { text: "Checking your previously shared reports…" }
+                  : recipientsLoading
+                    ? { text: "Loading recipients for your college…" }
+                    : undefined
+            }
+          />
         )}
 
         <div className="monthly-report-download__field">

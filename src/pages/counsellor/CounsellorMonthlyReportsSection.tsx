@@ -10,6 +10,8 @@ import {
 } from "../../services/firebase/counsellorMonthlyReports";
 import { MonthlyReportDownload } from "../../components/reports/MonthlyReportDownload";
 import { ReportUploadForm } from "../../components/reports/ReportUploadForm";
+import { ReportRecipientPicker } from "../../components/reports/ReportRecipientPicker";
+import { useRecipientSelection } from "../../hooks/useRecipientSelection";
 import { ReportList } from "../../components/reports/ReportList";
 import "./CounsellorMonthlyReportsSection.css";
 
@@ -27,6 +29,9 @@ export function CounsellorMonthlyReportsSection() {
   const [recipientsLoading, setRecipientsLoading] = useState(true);
   const [recipientsError, setRecipientsError] = useState("");
   const [reportsError, setReportsError] = useState("");
+  // Who the "upload an existing report" form sends to — the same choice as the
+  // generated report above: the Head pre-ticked, Principal / Vice Principal optional.
+  const { selected: uploadRecipientUids, setSelected: setUploadRecipientUids } = useRecipientSelection(recipients);
 
   async function loadReports() {
     if (!profile?.uid) { setLoading(false); return; }
@@ -117,12 +122,21 @@ export function CounsellorMonthlyReportsSection() {
           <p role="alert">No eligible Head, Principal, or Vice Principal is assigned to your college.</p>
         ) : (
           <>
-            <p>This upload will notify the Head and Principal/Vice Principal accounts assigned to your college.</p>
+            <p>Choose who this report is sent to — they will be notified.</p>
             <ReportUploadForm
               heading="Submit an existing monthly report"
               titlePlaceholder="e.g. September 2026 Counselling Report"
               submitLabel="Submit Report"
               allowVoiceInput={false}
+              submitDisabled={uploadRecipientUids.length === 0}
+              extra={
+                <ReportRecipientPicker
+                  options={recipients}
+                  selectedUids={uploadRecipientUids}
+                  onChange={setUploadRecipientUids}
+                  requireOne
+                />
+              }
               onUpload={async (file, title, month, year, onProgress) => {
                 await submitMonthlyStaffReport(
                   file,
@@ -134,7 +148,7 @@ export function CounsellorMonthlyReportsSection() {
                   "counsellor",
                   campusId,
                   collegeId,
-                  recipients.map((recipient) => recipient.uid),
+                  uploadRecipientUids,
                   onProgress,
                 );
                 await loadReports();

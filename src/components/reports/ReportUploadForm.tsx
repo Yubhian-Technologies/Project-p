@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useSpeechToText } from "../../hooks/useSpeechToText";
 import { Select } from "../common/Select";
 import {
@@ -28,6 +29,9 @@ export interface ReportUploadFormProps {
   allowVoiceInput?: boolean;
   isResharePeriod?: (month: number, year: number) => boolean;
   submitDisabled?: boolean;
+  /** Extra form content shown between the file box and the submit button — e.g. the
+      "Send this report to" recipient picker. */
+  extra?: ReactNode;
   onUpload: (
     file: File,
     title: string,
@@ -47,6 +51,7 @@ export function ReportUploadForm({
   allowVoiceInput = true,
   isResharePeriod,
   submitDisabled = false,
+  extra,
   onUpload,
 }: ReportUploadFormProps) {
   const [title, setTitle] = useState("");
@@ -219,6 +224,8 @@ export function ReportUploadForm({
             onChange={handleFileChange}
           />
         </div>
+
+        {extra && <div className="report-upload-card__field report-upload-card__field--full">{extra}</div>}
 
         {uploading && (
           <div className="report-upload-card__field report-upload-card__field--full">
