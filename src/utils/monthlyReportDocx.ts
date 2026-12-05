@@ -2,9 +2,11 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  Footer,
   HeadingLevel,
   ImageRun,
   PageBreak,
+  PageNumber,
   Packer,
   Paragraph,
   Table,
@@ -12,6 +14,8 @@ import {
   TableRow,
   ShadingType,
   TextRun,
+  WidthType,
+  convertInchesToTwip,
 } from "docx";
 import type { MonthlyReportInput } from "./monthlyReportPdf";
 import { createMonthlyReportPhotoRows, loadMonthlyReportLogo } from "./monthlyReportImages";
@@ -23,21 +27,33 @@ function inferImageType(file: File): "jpg" | "png" | "gif" | "bmp" {
   return "jpg";
 }
 
+// Cell paragraphs sit tight inside their cell; the cell's own margins supply the padding.
+const CELL_PARAGRAPH = { spacing: { before: 0, after: 0 } };
+
 function tableFrom(headers: string[], rows: string[][], subtleStyle = false): Table {
+  // For a label + number table the label column gets most of the width.
+  const columnWidth = (index: number) =>
+    ({ size: headers.length === 2 ? (index === 0 ? 72 : 28) : Math.floor(100 / headers.length), type: WidthType.PERCENTAGE }) as const;
   const headerRow = new TableRow({
+    cantSplit: true,
+    tableHeader: true,
     children: headers.map(
-      (h) => new TableCell({
+      (h, index) => new TableCell({
+        width: columnWidth(index),
         ...(subtleStyle ? { shading: { fill: "F8FAFC", type: ShadingType.CLEAR } } : {}),
-        children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
+        children: [new Paragraph({ ...CELL_PARAGRAPH, children: [new TextRun({ text: h, bold: true })] })],
       }),
     ),
   });
   const dataRows = rows.map((row, rowIndex) =>
     new TableRow({
-      children: row.map((cell) =>
+      cantSplit: true,
+      children: row.map((cell, index) =>
         new TableCell({
+          width: columnWidth(index),
           children: [
             new Paragraph({
+              ...CELL_PARAGRAPH,
               children: [new TextRun({ text: cell, bold: subtleStyle && rowIndex === rows.length - 1 })],
             }),
           ],
@@ -46,6 +62,8 @@ function tableFrom(headers: string[], rows: string[][], subtleStyle = false): Ta
     }),
   );
   return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    margins: { top: 100, bottom: 100, left: 160, right: 160 },
     rows: [headerRow, ...dataRows],
     ...(subtleStyle
       ? {
@@ -100,6 +118,7 @@ export async function generateMonthlyReportDocx(input: MonthlyReportInput): Prom
   const logo = await loadMonthlyReportLogo();
   const logoParagraph = new Paragraph({
     alignment: AlignmentType.CENTER,
+    spacing: { after: 160 },
     children: [
       new ImageRun({
         data: await logo.arrayBuffer(),
@@ -150,7 +169,7 @@ export async function generateMonthlyReportDocx(input: MonthlyReportInput): Prom
           ],
           true,
         ),
-        new Paragraph(""),
+        new Paragraph({ spacing: { after: 200 } }),
       ]
     : [];
 
@@ -166,28 +185,83 @@ export async function generateMonthlyReportDocx(input: MonthlyReportInput): Prom
           ],
           true,
         ),
-        new Paragraph(""),
+        new Paragraph({ spacing: { after: 200 } }),
       ];
 
-  const preparedByDetails = campusAnalytics
+  const preparedByLines = campusAnalytics
     ? [
-        new Paragraph(`Prepared by: ${header.preparedByName}`),
-        new Paragraph("Department: Vishnu Wellness Centre"),
-        new Paragraph(`Campus: ${header.institutionName}`),
+        `Prepared by: ${header.preparedByName}`,
+        "Department: Vishnu Wellness Centre",
+        `Campus: ${header.institutionName}`,
       ]
     : [
-        new Paragraph(`Prepared by: ${header.preparedByName}`),
-        new Paragraph("Department: Vishnu Wellness Centre"),
-        new Paragraph(`Role: ${header.roleTitle || "Wellness Counsellor"}`),
-        new Paragraph(`Institution: ${header.institutionName}`),
+        `Prepared by: ${header.preparedByName}`,
+        "Department: Vishnu Wellness Centre",
+        `Role: ${header.roleTitle || "Wellness Counsellor"}`,
+        `Institution: ${header.institutionName}`,
       ];
+  // A clear gap above the sign-off, and its lines stay together on one page.
+  const preparedByDetails = preparedByLines.map(
+    (line, index) =>
+      new Paragraph({
+        keepNext: index < preparedByLines.length - 1,
+        keepLines: true,
+        spacing: { before: index === 0 ? 360 : 0, after: 60 },
+        children: [new TextRun(line)],
+      }),
+  );
 
   const doc = new Document({
+    // Comfortable defaults: a readable font and size, 1.3 line spacing, and room
+    // between paragraphs, bullets and headings. Content flows onto more pages as needed.
+    styles: {
+      default: {
+        document: {
+          run: { font: "Calibri", size: 22 },
+          paragraph: { spacing: { line: 312, after: 120 } },
+        },
+        heading1: {
+          run: { font: "Calibri", size: 34, bold: true, color: "1E3A8A" },
+          paragraph: { spacing: { before: 240, after: 200 }, keepNext: true, keepLines: true },
+        },
+        heading2: {
+          run: { font: "Calibri", size: 27, bold: true, color: "1E3A8A" },
+          paragraph: { spacing: { before: 360, after: 140 }, keepNext: true, keepLines: true },
+        },
+      },
+    },
     sections: [
       {
+        properties: {
+          page: {
+            margin: {
+              top: convertInchesToTwip(1),
+              bottom: convertInchesToTwip(1),
+              left: convertInchesToTwip(1),
+              right: convertInchesToTwip(1),
+            },
+          },
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({
+                    children: ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES],
+                    size: 18,
+                    color: "64748B",
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
         children: [
           logoParagraph,
           new Paragraph({
+            spacing: { after: 240 },
             border: {
               bottom: {
                 style: BorderStyle.SINGLE,

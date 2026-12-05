@@ -29,186 +29,196 @@ function fileToDataUrl(file: Blob): Promise<string> {
   });
 }
 
-// Splits a long string across multiple lines at `width`, returns how many
-// lines it took so callers can advance `y` by the right amount.
-function wrapText(doc: jsPDF, text: string, x: number, y: number, width: number, lineHeight: number): number {
-  const lines = doc.splitTextToSize(text, width);
-  doc.text(lines, x, y);
-  return lines.length * lineHeight;
-}
+// Page layout. Everything below is measured in points (A4 = 595 × 842) and sized
+// for comfortable reading; the content flows onto as many pages as it needs.
+const MARGIN = 56;
+const TOP_MARGIN = 56;
+const BOTTOM_MARGIN = 56;
+const BODY_SIZE = 11;
+const LINE_HEIGHT = 16;
+const ITEM_GAP = 8;
+const BULLET_INDENT = 20;
+const TABLE_ROW_HEIGHT = 28;
+const HEADING_GAP_BEFORE = 22;
+const HEADING_SIZE = 14;
+/** Room a heading needs above its content: its own height plus the gap around it. */
+const HEADING_BLOCK = HEADING_SIZE + HEADING_GAP_BEFORE + 10;
 
 export async function generateMonthlyReportPdf(input: MonthlyReportInput): Promise<Blob> {
   const { header, sections, goals, sessionData, photos, campusAnalytics } = input;
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 40;
-  const contentWidth = pageWidth - margin * 2;
-  let y = 56;
+  const contentWidth = pageWidth - MARGIN * 2;
 
   const logo = await loadMonthlyReportLogo();
   const logoDataUrl = await fileToDataUrl(logo);
   const logoWidth = 90;
   const logoHeight = logoWidth * (379 / 447);
-  doc.addImage(logoDataUrl, "JPEG", (pageWidth - logoWidth) / 2, 30, logoWidth, logoHeight);
+  doc.addImage(logoDataUrl, "JPEG", (pageWidth - logoWidth) / 2, 36, logoWidth, logoHeight);
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.6);
-  doc.line(margin, 118, pageWidth - margin, 118);
-  y = 142;
+  doc.line(MARGIN, 128, pageWidth - MARGIN, 128);
+  let y = 160;
 
-  function ensureSpace(needed: number) {
-    if (y + needed > pageHeight - 40) {
+  /** Starts a new page when `needed` points won't fit below the cursor.
+      Returns true when it did, so callers can skip space meant for mid-page. */
+  function ensureSpace(needed: number): boolean {
+    if (y + needed > pageHeight - BOTTOM_MARGIN) {
       doc.addPage();
-      y = 50;
+      y = TOP_MARGIN;
+      return true;
     }
+    return false;
   }
 
-  doc.setFontSize(18).setFont("helvetica", "bold").text(
-    `MONTHLY REPORT – ${header.monthLabel}`,
-    margin,
-    y,
-  );
-  y += 26;
-  if (campusAnalytics) {
-    ensureSpace(210);
-    doc.setFontSize(13).setFont("helvetica", "bold").text("Sessions and Activity", margin, y);
-    const rows: [string, number][] = [
-      ["Individual counselling sessions", campusAnalytics.individualSessions],
-      ["Follow-up sessions", campusAnalytics.followUpSessions],
-      ["Crisis SOS cases", campusAnalytics.crisisSosCases],
-      ["Events & programs", campusAnalytics.eventsAndPrograms],
-      ["Group sessions", campusAnalytics.groupSessions],
-      ["Total sessions (including SOS)", campusAnalytics.totalSessions],
-    ];
-    const tableX = margin;
-    const tableY = y + 10;
-    const tableWidth = contentWidth;
-    const labelColumnWidth = tableWidth * 0.8;
-    const rowHeight = 24;
-    const tableHeight = rowHeight * (rows.length + 1);
+  /** A section heading, kept together with the lines that follow it. Pass
+      `onFreshPage` when the caller has just started a page, so no gap is added above. */
+  function heading(text: string, onFreshPage = false) {
+    const freshPage = onFreshPage || ensureSpace(HEADING_SIZE + 60);
+    if (!freshPage) y += HEADING_GAP_BEFORE;
+    doc.setFontSize(HEADING_SIZE).setFont("helvetica", "bold").text(text, MARGIN, y);
+    y += HEADING_SIZE + 10;
+    doc.setFontSize(BODY_SIZE).setFont("helvetica", "normal");
+  }
+
+  /** Body text, wrapped to the width and paginated line by line, so a long
+      paragraph carries over to the next page instead of running off the bottom.
+      With a marker (a bullet or a number) wrapped lines hang under the text. */
+  function paragraph(text: string, marker?: string) {
+    const indent = marker ? BULLET_INDENT : 0;
+    const lines = doc.splitTextToSize(text, contentWidth - indent) as string[];
+    doc.setFontSize(BODY_SIZE).setFont("helvetica", "normal");
+    lines.forEach((line, index) => {
+      // Never strand one line alone: keep the first two lines together at the
+      // bottom of a page, and the last two together at the top of the next.
+      const keepWithNext = lines.length > 1 && (index === 0 || index === lines.length - 2);
+      ensureSpace(keepWithNext ? LINE_HEIGHT * 2 : LINE_HEIGHT);
+      if (marker && index === 0) doc.text(marker, MARGIN + 4, y);
+      doc.text(line, MARGIN + indent, y);
+      y += LINE_HEIGHT;
+    });
+    y += ITEM_GAP;
+  }
+
+  /** A two-column table with a shaded header row; kept on one page. */
+  function table(title: string, headers: [string, string], rows: [string, string][], boldLastRow: boolean) {
+    const tableHeight = TABLE_ROW_HEIGHT * (rows.length + 1);
+    const freshPage = ensureSpace(HEADING_BLOCK + tableHeight);
+    heading(title, freshPage);
+    const tableY = y - 4;
+    // The number column is as wide as its heading needs (e.g. "Number of Sessions").
+    doc.setFontSize(BODY_SIZE).setFont("helvetica", "bold");
+    const valueColumnWidth = Math.max(contentWidth * 0.2, doc.getTextWidth(headers[1]) + 28);
+    const labelColumnWidth = contentWidth - valueColumnWidth;
 
     doc.setFillColor(248, 250, 252);
-    doc.rect(tableX, tableY, tableWidth, rowHeight, "F");
+    doc.rect(MARGIN, tableY, contentWidth, TABLE_ROW_HEIGHT, "F");
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.6);
-    doc.rect(tableX, tableY, tableWidth, tableHeight, "S");
-    doc.line(tableX + labelColumnWidth, tableY, tableX + labelColumnWidth, tableY + tableHeight);
+    doc.rect(MARGIN, tableY, contentWidth, tableHeight, "S");
+    doc.line(MARGIN + labelColumnWidth, tableY, MARGIN + labelColumnWidth, tableY + tableHeight);
     for (let rowIndex = 1; rowIndex <= rows.length; rowIndex += 1) {
-      doc.line(tableX, tableY + rowHeight * rowIndex, tableX + tableWidth, tableY + rowHeight * rowIndex);
+      doc.line(MARGIN, tableY + TABLE_ROW_HEIGHT * rowIndex, MARGIN + contentWidth, tableY + TABLE_ROW_HEIGHT * rowIndex);
     }
 
-    doc.setFontSize(10.5).setFont("helvetica", "bold");
-    doc.text("Activity", tableX + 8, tableY + 16);
-    doc.text("Count", tableX + labelColumnWidth + 8, tableY + 16);
-    for (const [rowIndex, [label, value]] of rows.entries()) {
-      const rowY = tableY + rowHeight * (rowIndex + 1) + 16;
-      doc.setFont("helvetica", label.startsWith("Total") ? "bold" : "normal");
-      doc.text(label, tableX + 8, rowY);
-      doc.text(String(value), tableX + labelColumnWidth + 8, rowY);
-    }
-    y = tableY + tableHeight + 18;
+    const textOffset = TABLE_ROW_HEIGHT / 2 + 4;
+    doc.setFontSize(BODY_SIZE).setFont("helvetica", "bold");
+    doc.text(headers[0], MARGIN + 10, tableY + textOffset);
+    doc.text(headers[1], MARGIN + labelColumnWidth + 10, tableY + textOffset);
+    rows.forEach(([label, value], rowIndex) => {
+      const rowY = tableY + TABLE_ROW_HEIGHT * (rowIndex + 1) + textOffset;
+      doc.setFont("helvetica", boldLastRow && rowIndex === rows.length - 1 ? "bold" : "normal");
+      doc.text(label, MARGIN + 10, rowY);
+      doc.text(value, MARGIN + labelColumnWidth + 10, rowY);
+    });
+    doc.setFont("helvetica", "normal");
+    y = tableY + tableHeight + 20;
+  }
+
+  doc.setFontSize(20).setFont("helvetica", "bold").text(`MONTHLY REPORT – ${header.monthLabel}`, MARGIN, y);
+  y += 12;
+
+  if (campusAnalytics) {
+    table(
+      "Sessions and Activity",
+      ["Activity", "Count"],
+      [
+        ["Individual counselling sessions", String(campusAnalytics.individualSessions)],
+        ["Follow-up sessions", String(campusAnalytics.followUpSessions)],
+        ["Crisis SOS cases", String(campusAnalytics.crisisSosCases)],
+        ["Events & programs", String(campusAnalytics.eventsAndPrograms)],
+        ["Group sessions", String(campusAnalytics.groupSessions)],
+        ["Total sessions (including SOS)", String(campusAnalytics.totalSessions)],
+      ],
+      true,
+    );
   }
 
   for (const section of sections) {
     if (!section.heading.trim() && section.items.every((it) => !it.details.trim())) continue;
-    ensureSpace(40);
-    doc.setFontSize(13).setFont("helvetica", "bold").text(section.heading || "Untitled Section", margin, y);
-    y += 18;
-    doc.setFontSize(10.5).setFont("helvetica", "normal");
+    heading(section.heading || "Untitled Section");
     for (const item of section.items) {
       if (!item.details.trim() && !item.title.trim()) continue;
-      ensureSpace(30);
-      const text = item.title.trim() ? `${item.title.trim()}: ${item.details.trim()}` : item.details.trim();
-      const used = wrapText(doc, `•  ${text}`, margin, y, contentWidth, 13);
-      y += used + 6;
+      paragraph(item.title.trim() ? `${item.title.trim()}: ${item.details.trim()}` : item.details.trim(), "•");
     }
-    y += 12;
   }
 
   if (!campusAnalytics) {
-    ensureSpace(70 + sessionData.weeks.length * 24);
-    doc.setFontSize(13).setFont("helvetica", "bold").text("Sessions and Activity", margin, y);
-    const rows: [string, string][] = [
-      ...sessionData.weeks.map((week) => [`${week.dateRangeLabel} (${week.label})`, String(week.sessions)] as [string, string]),
-      ["Total", String(sessionData.total)],
-    ];
-    const tableX = margin;
-    const tableY = y + 10;
-    const tableWidth = contentWidth;
-    const labelColumnWidth = tableWidth * 0.8;
-    const rowHeight = 24;
-    const tableHeight = rowHeight * (rows.length + 1);
-
-    doc.setFillColor(248, 250, 252);
-    doc.rect(tableX, tableY, tableWidth, rowHeight, "F");
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.6);
-    doc.rect(tableX, tableY, tableWidth, tableHeight, "S");
-    doc.line(tableX + labelColumnWidth, tableY, tableX + labelColumnWidth, tableY + tableHeight);
-    for (let rowIndex = 1; rowIndex <= rows.length; rowIndex += 1) {
-      doc.line(tableX, tableY + rowHeight * rowIndex, tableX + tableWidth, tableY + rowHeight * rowIndex);
-    }
-
-    doc.setFontSize(10.5).setFont("helvetica", "bold");
-    doc.text("Week", tableX + 8, tableY + 16);
-    doc.text("Number of Sessions", tableX + labelColumnWidth + 8, tableY + 16);
-    for (const [rowIndex, [label, value]] of rows.entries()) {
-      const rowY = tableY + rowHeight * (rowIndex + 1) + 16;
-      doc.setFont("helvetica", rowIndex === rows.length - 1 ? "bold" : "normal");
-      doc.text(label, tableX + 8, rowY);
-      doc.text(value, tableX + labelColumnWidth + 8, rowY);
-    }
-    y = tableY + tableHeight + 18;
+    table(
+      "Sessions and Activity",
+      ["Week", "Number of Sessions"],
+      [
+        ...sessionData.weeks.map((week) => [`${week.dateRangeLabel} (${week.label})`, String(week.sessions)] as [string, string]),
+        ["Total", String(sessionData.total)],
+      ],
+      true,
+    );
   }
 
-  if (goals.length > 0) {
-    ensureSpace(30);
-    doc.setFontSize(13).text(`Goals for the Upcoming Month – ${header.nextMonthLabel}`, margin, y);
-    y += 20;
-    doc.setFontSize(10.5).setFont("helvetica", "normal");
-    goals.forEach((goal, i) => {
-      if (!goal.trim()) return;
-      ensureSpace(24);
-      const used = wrapText(doc, `${i + 1}. ${goal.trim()}`, margin, y, contentWidth, 13);
-      y += used + 6;
-    });
-    y += 16;
+  const filledGoals = goals.map((goal) => goal.trim()).filter(Boolean);
+  if (filledGoals.length > 0) {
+    heading(`Goals for the Upcoming Month – ${header.nextMonthLabel}`);
+    filledGoals.forEach((goal, i) => paragraph(goal, `${i + 1}.`));
   }
 
-  ensureSpace(campusAnalytics ? 60 : 70);
-  doc.setFontSize(11).setFont("helvetica", "normal");
-  if (campusAnalytics) {
-    doc.text(`Prepared by: ${header.preparedByName}`, margin, y);
-    y += 16;
-    doc.text("Department: Vishnu Wellness Centre", margin, y);
-    y += 16;
-    doc.text(`Campus: ${header.institutionName}`, margin, y);
-  } else {
-    doc.text(`Prepared by: ${header.preparedByName}`, margin, y);
-    y += 16;
-    doc.text("Department: Vishnu Wellness Centre", margin, y);
-    y += 16;
-    doc.text(`Role: ${header.roleTitle || "Wellness Counsellor"}`, margin, y);
-    y += 16;
-    doc.text(`Institution: ${header.institutionName}`, margin, y);
+  const preparedBy = campusAnalytics
+    ? [
+        `Prepared by: ${header.preparedByName}`,
+        "Department: Vishnu Wellness Centre",
+        `Campus: ${header.institutionName}`,
+      ]
+    : [
+        `Prepared by: ${header.preparedByName}`,
+        "Department: Vishnu Wellness Centre",
+        `Role: ${header.roleTitle || "Wellness Counsellor"}`,
+        `Institution: ${header.institutionName}`,
+      ];
+  // Keep the sign-off together on one page, with a clear gap above it.
+  const preparedByHeight = 28 + preparedBy.length * 18;
+  if (!ensureSpace(preparedByHeight)) y += 20;
+  doc.setFontSize(BODY_SIZE).setFont("helvetica", "normal");
+  for (const line of preparedBy) {
+    doc.text(line, MARGIN, y);
+    y += 18;
   }
 
   if (photos.length > 0) {
     const photoRows = await createMonthlyReportPhotoRows(photos);
     const rowGap = 18;
-    const rowHeight = (pageHeight - margin * 2 - rowGap) / 2;
+    const rowHeight = (pageHeight - MARGIN * 2 - rowGap) / 2;
 
     for (let pageStart = 0; pageStart < photoRows.length; pageStart += 2) {
       doc.addPage();
       const rowsOnPage = photoRows.slice(pageStart, pageStart + 2);
 
       for (const [rowIndex, row] of rowsOnPage.entries()) {
-        const rowY = margin + rowIndex * (rowHeight + rowGap);
+        const rowY = MARGIN + rowIndex * (rowHeight + rowGap);
         const isPairedPortrait = row.orientation === "portrait" && row.photos.length === 2;
         const tileWidth = isPairedPortrait ? (contentWidth - rowGap) / 2 : contentWidth;
-        const startX = isPairedPortrait ? margin : row.orientation === "portrait"
-          ? margin + (contentWidth - tileWidth) / 2
-          : margin;
+        const startX = isPairedPortrait ? MARGIN : row.orientation === "portrait"
+          ? MARGIN + (contentWidth - tileWidth) / 2
+          : MARGIN;
 
         for (const [photoIndex, photo] of row.photos.entries()) {
           const dataUrl = await fileToDataUrl(photo.file);
@@ -228,6 +238,14 @@ export async function generateMonthlyReportPdf(input: MonthlyReportInput): Promi
         }
       }
     }
+  }
+
+  // Page numbers, now that the page count is known.
+  const pageCount = doc.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    doc.setFontSize(9).setFont("helvetica", "normal").setTextColor(100, 116, 139);
+    doc.text(`Page ${page} of ${pageCount}`, pageWidth / 2, pageHeight - 26, { align: "center" });
   }
 
   return doc.output("blob");
