@@ -1358,6 +1358,11 @@ service cloud.firestore {
         (isRole('head') &&
          resource.data.campusId == myProfile().campusId &&
          resource.data.collegeId == myProfile().collegeId) ||
+        // A Head oversees the whole campus: also any report from another college on
+        // it that the author explicitly addressed to this Head.
+        (isRole('head') &&
+         resource.data.campusId == myProfile().campusId &&
+         request.auth.uid in resource.data.get('recipientUids', [])) ||
         monthlyReportAdminCanAccessCollege(resource.data.campusId, resource.data.collegeId)
       );
       allow create: if (isRole('counsellor') || isRole('head'))
@@ -1368,12 +1373,14 @@ service cloud.firestore {
                     && request.resource.data.status == 'pending'
                     && request.resource.data.recipientUids is list
                     && request.resource.data.recipientUids.size() > 0;
-      // Only the Head assigned to the same college can verify a counsellor's
-      // report. Head-authored reports are read-only after submission.
+      // A counsellor's report is verified by the Head of the same college, or by any
+      // campus Head the report was explicitly addressed to. Head-authored reports
+      // are read-only after submission.
       allow update: if (
                       isRole('head')
                       && resource.data.campusId == myProfile().campusId
-                      && resource.data.collegeId == myProfile().collegeId
+                      && (resource.data.collegeId == myProfile().collegeId
+                          || request.auth.uid in resource.data.get('recipientUids', []))
                       && resource.data.get('uploadedByRole', 'counsellor') == 'counsellor'
                       && request.resource.data.status == 'verified'
                       && request.resource.data.uploadedByUid == resource.data.uploadedByUid

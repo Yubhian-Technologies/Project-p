@@ -8,7 +8,7 @@ import {
 } from "../../services/firebase/bookings";
 import { listColleges } from "../../services/firebase/colleges";
 import { listEventsForCampus } from "../../services/firebase/events";
-import { listMonthlyStaffReportsForRecipient } from "../../services/firebase/counsellorMonthlyReports";
+import { listMonthlyStaffReportsForCampusHead } from "../../services/firebase/counsellorMonthlyReports";
 import { AttendanceCheckCard } from "../../components/attendance/AttendanceCheckCard";
 import { TeamAttendanceTodayCard } from "./TeamAttendanceTodayCard";
 import { listSsiCollegeResultsForCampus, type SsiCollegeResult } from "../../services/firebase/ssiCollegeResults";
@@ -91,7 +91,6 @@ export function HeadCommandCentre({ onNavigate }: HeadCommandCentreProps) {
   useEffect(() => {
     if (!campusId || !collegeId || !profileUid) return;
     const currentProfileUid = profileUid;
-    const assignedCollegeId = collegeId;
     let active = true;
 
     // Each read is individually labeled so a permission/other failure in
@@ -112,7 +111,7 @@ export function HeadCommandCentre({ onNavigate }: HeadCommandCentreProps) {
           labeled("events", listEventsForCampus(id)),
           labeled(
             "monthlyReports",
-            listMonthlyStaffReportsForRecipient(currentProfileUid, [{ campusId: id, collegeId: assignedCollegeId }]),
+            listMonthlyStaffReportsForCampusHead(currentProfileUid, id),
           ),
           labeled("pendingTransfers", listPendingTransferRequestsForCampus(id)),
           labeled("feedback", getAllFeedback(id)),

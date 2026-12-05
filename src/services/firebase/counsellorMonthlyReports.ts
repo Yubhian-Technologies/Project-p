@@ -13,6 +13,8 @@ import {
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "./config";
 import { listUsersByRole } from "./firestore";
+import { listColleges } from "./colleges";
+import type { UserProfile } from "../../types/user";
 import { attachmentMetadata } from "../../utils/attachmentMetadata";
 
 export type MonthlyStaffReportStatus = "pending" | "verified";
@@ -82,20 +84,31 @@ export interface MonthlyStaffReport {
 
 const COLLECTION = "counsellorMonthlyReports";
 
-/** Recipients are limited to the author's college and the relevant reporting chain. */
+/** Recipients: the campus Head(s) (for a counsellor's report) and the college's own
+    reporting chain (Principal / Vice Principal / admins set up to receive it). A Head
+    oversees the whole campus, so they're offered for every college on it — their
+    login's own college field is just one college and must not decide this. */
 export async function listMonthlyReportRecipients(
   campusId: string,
   collegeId: string,
   authorRole: MonthlyReportAuthorRole,
 ): Promise<MonthlyReportRecipient[]> {
-const [headsRes, adminsRes] = await Promise.all([
+  const [headsRes, adminsRes] = await Promise.all([
     authorRole === "counsellor" ? listUsersByRole("head") : Promise.resolve({ users: [], lastDoc: null, hasMore: false }),
     listUsersByRole("admin"),
   ]);
-  const heads = headsRes.users ?? headsRes;
-  const admins = adminsRes.users ?? adminsRes;
+  return buildMonthlyReportRecipients(headsRes.users ?? headsRes, adminsRes.users ?? adminsRes, campusId, collegeId);
+}
+
+/** The recipient list for one college, from already-loaded Head and Admin profiles. */
+export function buildMonthlyReportRecipients(
+  heads: UserProfile[],
+  admins: UserProfile[],
+  campusId: string,
+  collegeId: string,
+): MonthlyReportRecipient[] {
   const headRecipients: MonthlyReportRecipient[] = heads
-    .filter((head) => head.campusId === campusId && head.collegeId === collegeId)
+    .filter((head) => head.campusId === campusId && head.active !== false)
     .map((head) => ({
       uid: head.uid,
       name: head.displayName || head.email,
@@ -269,6 +282,19 @@ export async function listMonthlyStaffReportsForUser(uid: string): Promise<Month
   const q = query(collection(db, COLLECTION), where("uploadedByUid", "==", uid));
   const snap = await getDocs(q);
   return sortByUploadedAtDesc(snap.docs.map((d) => docToReport(d.id, d.data())));
+}
+
+/** Reports shared with a campus Head: from every college on the campus (they oversee
+    all of it, not only the college on their own login), plus their own. */
+export async function listMonthlyStaffReportsForCampusHead(
+  uid: string,
+  campusId: string,
+): Promise<MonthlyStaffReport[]> {
+  const colleges = await listColleges(campusId);
+  return listMonthlyStaffReportsForRecipient(
+    uid,
+    colleges.map((c) => ({ campusId, collegeId: c.id })),
+  );
 }
 
 /** Reports explicitly shared with this user, plus their own submissions. */

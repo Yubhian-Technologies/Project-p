@@ -1276,7 +1276,7 @@ export const notifyConsolidatedReportRecipients = onDocumentWritten(
  * Who may be sent a counsellor/Head monthly report for a college. Mirrors
  * listMonthlyReportRecipients() in the client, so every recipient the author
  * can tick is also notified:
- *  - the college's Head (for a counsellor's report),
+ *  - the campus's Head(s) (for a counsellor's report),
  *  - the college's Principal / Vice Principal,
  *  - any admin that a Super Admin set up to receive that college's reports
  *    (adminAccess.reportCollegeIds), whatever their designation.
@@ -1288,8 +1288,10 @@ function isStaffReportRecipient(
   collegeId: string,
 ): boolean {
   if (!recipient) return false;
+  // A Head oversees every college on their campus, so any Head of the campus is
+  // a valid recipient — their login's own college field doesn't matter here.
   if (authorRole === "counsellor" && recipient.role === "head") {
-    return recipient.campusId === campusId && recipient.collegeId === collegeId;
+    return recipient.campusId === campusId && recipient.active !== false;
   }
   if (recipient.role !== "admin") return false;
   const access = recipient.adminAccess as
