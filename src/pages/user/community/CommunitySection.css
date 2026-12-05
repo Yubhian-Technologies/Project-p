@@ -235,6 +235,7 @@
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 128px);
+  max-height: calc(100dvh - 128px);
   display: flex;
   flex-direction: column;
   overflow: hidden;

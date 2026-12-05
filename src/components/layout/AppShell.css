@@ -3,6 +3,7 @@
   max-width: 100vw;
   overflow-x: clip;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--theme-amber, #FFFFFF);
   color: var(--theme-charcoal, #0F172A);
 }
@@ -108,6 +109,7 @@
   display: flex;
   align-items: flex-start;
   min-height: calc(100vh - 76px);
+  min-height: calc(100dvh - 76px);
   width: 100%;
   background: var(--theme-bg, #FCFBF9);
   border-radius: 0;

@@ -25,7 +25,7 @@ export function NotificationBell({ onNotificationClick }: NotificationBellProps)
   useEffect(() => {
     if (!open) return;
 
-    function handlePointerDown(event: MouseEvent) {
+    function handlePointerDown(event: PointerEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
@@ -34,10 +34,12 @@ export function NotificationBell({ onNotificationClick }: NotificationBellProps)
       if (event.key === "Escape") setOpen(false);
     }
 
-    document.addEventListener("mousedown", handlePointerDown);
+    // pointerdown, not mousedown: iPhone Safari sends no mouse events for a tap on
+    // empty space, so a mousedown listener never saw taps outside the panel.
+    document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);

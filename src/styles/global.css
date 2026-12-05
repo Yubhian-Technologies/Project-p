@@ -157,3 +157,20 @@ footer a:hover {
   font-weight: normal;
 }
 
+/* iPhone / iPad Safari -------------------------------------------------------
+   - Don't let Safari inflate text on its own when the phone is rotated.
+   - Safari zooms the whole page when a text field under 16px takes focus and
+     doesn't zoom back out. Touch devices (no hover, coarse pointer) get 16px
+     fields; desktop sizing is unchanged. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="image"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

@@ -1,3 +1,5 @@
+import { downloadBlob } from "./downloadBlob";
+
 export type ImportField =
   | "clientName"
   | "date"
@@ -102,12 +104,7 @@ export async function downloadImportTemplate(): Promise<void> {
   XLSX.utils.book_append_sheet(workbook, sheet, "Offline Sessions");
   const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "offline-sessions-template.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, "offline-sessions-template.xlsx");
 }
 
 export function guessColumnMapping(headers: string[]): Partial<Record<ImportField, number>> {

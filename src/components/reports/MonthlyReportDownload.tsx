@@ -11,6 +11,7 @@ import {
 } from "../../utils/monthlyReportData";
 import type { MonthlyReportRecipient } from "../../services/firebase/counsellorMonthlyReports";
 import { useRecipientSelection } from "../../hooks/useRecipientSelection";
+import { downloadBlob } from "../../utils/downloadBlob";
 import { ReportRecipientPicker } from "./ReportRecipientPicker";
 import type { ReportSection } from "../../types/report";
 import { Card } from "../common/Card";
@@ -233,12 +234,7 @@ export function MonthlyReportDownload({
         );
         setSuccess("Monthly report sent to the selected college recipients.");
       } else {
-        const downloadUrl = URL.createObjectURL(reportBlob);
-        const link = document.createElement("a");
-        link.href = downloadUrl;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(downloadUrl);
+        downloadBlob(reportBlob, fileName);
       }
       setStatus("idle");
     } catch (err) {

@@ -21,6 +21,7 @@
   width: 100%;
   max-width: 600px;
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   margin: auto;
   display: flex;
   flex-direction: column;
@@ -88,5 +89,6 @@
     padding: 20px;
     margin-top: 72px;
     max-height: calc(100vh - 92px);
+    max-height: calc(100dvh - 92px);
   }
 }

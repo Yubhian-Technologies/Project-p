@@ -1,5 +1,6 @@
 import type { Campus } from "../types/campus";
 import type { College } from "../types/college";
+import { downloadBlob } from "./downloadBlob";
 
 export interface StudentLoginRow {
   email: string;
@@ -70,12 +71,7 @@ export async function downloadLoginImportTemplate(): Promise<void> {
   XLSX.utils.book_append_sheet(workbook, sheet, "Logins");
   const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "student-logins-template.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, "student-logins-template.xlsx");
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

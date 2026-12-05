@@ -19,6 +19,7 @@ body {
   max-width: 100vw;
   overflow-x: clip;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #FCFBF9;
   /* Referenced by the hero so it can fill exactly the rest of the viewport
      below the header, instead of a fixed guessed height. */

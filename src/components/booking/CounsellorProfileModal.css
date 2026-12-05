@@ -241,6 +241,7 @@
   .counsellor-profile-modal {
     height: min(88vh, 640px);
     max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
   }
 
   .counsellor-profile-modal .modal__header {

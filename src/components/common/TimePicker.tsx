@@ -34,7 +34,7 @@ export function TimePicker({ id, value, onChange, disabled }: TimePickerProps) {
 
   useEffect(() => {
     if (!open) return;
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: PointerEvent) {
       const target = event.target as Element;
       // Select menus are portaled to <body>, so they sit outside containerRef
       // even though they belong to this picker.
@@ -43,8 +43,9 @@ export function TimePicker({ id, value, onChange, disabled }: TimePickerProps) {
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    // pointerdown, not mousedown: iPhone Safari sends no mouse events for a tap on empty space.
+    document.addEventListener("pointerdown", handleClickOutside);
+    return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, [open]);
 
   function commit(nextHour12: number, nextMinute: number, nextAmpm: "AM" | "PM") {

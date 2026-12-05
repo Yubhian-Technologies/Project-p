@@ -49,18 +49,20 @@ export function Select({ id, value, onChange, disabled, children }: SelectProps)
   const selected = options.find((o) => o.value === value);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: PointerEvent) {
       const target = event.target as Node;
       if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       // The field's own <label htmlFor={id}> activates this button, so its click
-      // toggles the list. Treating its mousedown as an "outside" click closed the
+      // toggles the list. Treating its pointerdown as an "outside" click closed the
       // list and the label's click then reopened it — it could never be closed
       // by clicking the label.
       if (id && (target as Element).closest?.<HTMLLabelElement>("label")?.htmlFor === id) return;
       setOpen(false);
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    // pointerdown, not mousedown: iPhone Safari sends no mouse events for a tap on
+    // empty space, so tapping outside never closed an open list.
+    document.addEventListener("pointerdown", handleClickOutside);
+    return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, [id]);
 
   // The menu is portaled to <body> with fixed positioning so a modal or card

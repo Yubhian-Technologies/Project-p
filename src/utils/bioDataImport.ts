@@ -1,4 +1,5 @@
 import type { StudentBioData, UserProfile } from "../types/user";
+import { downloadBlob } from "./downloadBlob";
 
 export interface BioDataImportRow {
   uid: string;
@@ -99,12 +100,7 @@ export async function downloadBioDataImportTemplate(): Promise<void> {
   XLSX.utils.book_append_sheet(workbook, sheet, "Bio Data");
   const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "bio-data-import-template.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, "bio-data-import-template.xlsx");
 }
 
 /**

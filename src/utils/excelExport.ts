@@ -1,3 +1,5 @@
+import { downloadBlob } from "./downloadBlob";
+
 export interface SheetMerge {
   s: { r: number; c: number };
   e: { r: number; c: number };
@@ -25,12 +27,5 @@ export async function downloadXlsx(
   XLSX.utils.book_append_sheet(workbook, sheet, sheetName);
   const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, filename);
 }
