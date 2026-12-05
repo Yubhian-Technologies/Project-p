@@ -213,6 +213,26 @@ export function BookingRequestsSection({
         const studentProfile = profiles[i];
         if (studentProfile) profileMap.set(id, studentProfile);
       });
+      // A student who never set a display name (signup doesn't ask for one) still
+      // gave a name when booking — it's kept in the booking's private intake. Use
+      // that before falling back to showing their email. Read once per student and
+      // remembered, so refreshing doesn't re-read it.
+      await Promise.all(
+        uniqueUserIds
+          .filter((id) => !nameMap.has(id))
+          .map(async (id) => {
+            let name = intakeNames.current.get(id);
+            if (name === undefined) {
+              const latest = myBookings
+                .filter((b) => b.userId === id)
+                .sort((a, b) => b.createdAt - a.createdAt)[0];
+              const intake = latest ? await getBookingIntake(latest.id).catch(() => null) : null;
+              name = intake?.username?.trim() ?? "";
+              intakeNames.current.set(id, name);
+            }
+            if (name) nameMap.set(id, name);
+          }),
+      );
       setUserNames(nameMap);
       setUserPhotos(photoMap);
       setUserProfiles(profileMap);
@@ -254,6 +274,8 @@ export function BookingRequestsSection({
   // this counsellor one, so re-fetching whenever a new one arrives keeps this
   // list current without a realtime listener of its own.
   const seenNotificationIds = useRef<Set<string> | null>(null);
+  // Names students gave when booking, by user id — a fallback for those with no display name.
+  const intakeNames = useRef(new Map<string, string>());
   useEffect(() => {
     if (!currentUser) return;
     return subscribeToNotifications(currentUser.uid, (list) => {
