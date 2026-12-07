@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { describeReportError } from "../../utils/reportErrors";
 import { useAuth } from "../../hooks/useAuth";
 import { gatherConsolidatedReportData, type ConsolidatedReportData } from "../../utils/consolidatedReportData";
 import type { ReportSection, ReportStatRow } from "../../types/report";
@@ -198,7 +199,7 @@ export function ConsolidatedReportDownloadSection() {
       setSuccess("Your consolidated report is ready to download.");
     } catch (err) {
       console.error("Consolidated report generation failed:", err);
-      setError("Could not generate the report. Please try again.");
+      setError(describeReportError(err, "Could not generate the report. Please try again."));
     } finally {
       setStatus("idle");
     }

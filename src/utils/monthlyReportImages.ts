@@ -22,7 +22,9 @@ export async function createMonthlyReportPhotoRows(
 ): Promise<MonthlyReportPhotoRow[]> {
   const photos = await Promise.all(
     files.map(async (file): Promise<MonthlyReportPhoto> => {
-      const bitmap = await createImageBitmap(file);
+      const bitmap = await createImageBitmap(file).catch(() => {
+        throw new Error(`Photo could not be read: ${file.name}`);
+      });
       const photo = { file, width: bitmap.width, height: bitmap.height };
       bitmap.close();
       return photo;

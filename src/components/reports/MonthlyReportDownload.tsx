@@ -12,6 +12,7 @@ import {
 import type { MonthlyReportRecipient } from "../../services/firebase/counsellorMonthlyReports";
 import { useRecipientSelection } from "../../hooks/useRecipientSelection";
 import { downloadBlob } from "../../utils/downloadBlob";
+import { describeReportError } from "../../utils/reportErrors";
 import { ReportRecipientPicker } from "./ReportRecipientPicker";
 import type { ReportSection } from "../../types/report";
 import { Card } from "../common/Card";
@@ -239,9 +240,9 @@ export function MonthlyReportDownload({
       setStatus("idle");
     } catch (err) {
       console.error("Monthly report generation failed:", err);
-      setError(submitToHead
+      setError(describeReportError(err, submitToHead
         ? "Could not prepare or submit the report. Please try again."
-        : "Could not generate the report. Please try again.");
+        : "Could not generate the report. Please try again."));
       setStatus("error");
     }
   }

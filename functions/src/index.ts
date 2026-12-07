@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { emailReportRecipients, resendApiKey } from "./appointmentEmails";
 import { journalShareNotification, sessionResourceNotification } from "./shareNotifications";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -1251,6 +1252,20 @@ async function sendConsolidatedReportNotifications(
       }),
     ),
   );
+  const emailTargets = [...recipients].map((id) => ({
+    id,
+    email: String(
+      adminsSnap.docs.find((d) => d.id === id)?.data().email ?? (id === uploadedByUid ? uploader.email : "") ?? "",
+    ),
+  }));
+  await emailReportRecipients(emailTargets, {
+    reportId,
+    eventTime,
+    subject: `Consolidated report shared: ${title}`,
+    heading: "A consolidated report was shared with you",
+    intro: `${campusName} has a consolidated monthly report.`,
+    rows: [["Report", title], ["Period", `${monthName} ${year}`], ["Campus", campusName]],
+  });
   console.log("Consolidated report notifications created.", {
     reportId,
     campusId,
@@ -1260,7 +1275,7 @@ async function sendConsolidatedReportNotifications(
 }
 
 export const notifyConsolidatedReportRecipients = onDocumentWritten(
-  { document: "monthlyReports/{reportId}", retry: true },
+  { document: "monthlyReports/{reportId}", retry: true, secrets: [resendApiKey] },
   async (event) => {
     const report = event.data?.after.data();
     if (!report || report.status !== "pending") return;
@@ -1337,7 +1352,7 @@ export const notifyOnSessionResourceAdded = onDocumentCreated("session_resources
 });
 
 export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
-  { document: "counsellorMonthlyReports/{reportId}", retry: true },
+  { document: "counsellorMonthlyReports/{reportId}", retry: true, secrets: [resendApiKey] },
   async (event) => {
     const report = event.data?.after.data();
     const reportId = event.params.reportId;
@@ -1393,6 +1408,17 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
         }),
       ),
     );
+    await emailReportRecipients(
+      validRecipients.map((r) => ({ id: r.id, email: String(r.data()?.email ?? "") })),
+      {
+        reportId,
+        eventTime: event.time,
+        subject: `Monthly report shared: ${title}`,
+        heading: "A monthly report was shared with you",
+        intro: `${String(report.uploadedBy || "A staff member")} has shared a monthly report with you.`,
+        rows: [["Report", title], ["Period", `${monthName} ${year}`], ["Shared by", String(report.uploadedBy || "Staff")]],
+      },
+    );
   },
 );
 
@@ -1400,7 +1426,7 @@ interface ReshareMonthlyReportRequest {
   reportId: string;
 }
 
-export const reshareMonthlyReport = onCall<ReshareMonthlyReportRequest>(async (request) => {
+export const reshareMonthlyReport = onCall<ReshareMonthlyReportRequest>({ secrets: [resendApiKey] }, async (request) => {
   const callerUid = request.auth?.uid;
   if (!callerUid) throw new HttpsError("unauthenticated", "You must be signed in.");
   const { reportId } = request.data ?? {};

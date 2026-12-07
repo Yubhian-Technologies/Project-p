@@ -2,7 +2,7 @@ import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/fire
 import { defineSecret, defineString } from "firebase-functions/params";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
-const resendApiKey = defineSecret("RESEND_API_KEY");
+export const resendApiKey = defineSecret("RESEND_API_KEY");
 const emailFrom = defineString("EMAIL_FROM", {
   default: "Vishnu Wellness Centre <notifications@vishnuwellnesscentre.in>",
 });
@@ -343,6 +343,33 @@ async function sendEmail(
   if (!response.ok) {
     throw new Error(`Resend rejected email (${response.status}): ${await response.text()}`);
   }
+}
+
+/**
+ * Emails everyone who was just sent a monthly report. One failed address must
+ * not stop the others, so every send is attempted; failures are reported
+ * together so the caller can let the trigger retry. The idempotency key (report
+ * + recipient + event time) makes that retry — or a redelivered trigger — safe:
+ * Resend drops a repeat of the same key, so nobody is mailed twice.
+ */
+export async function emailReportRecipients(
+  recipients: { id: string; email: string }[],
+  opts: { reportId: string; eventTime: string; subject: string; heading: string; intro: string; rows: [string, string][] },
+): Promise<void> {
+  const rendered = renderEmail({
+    subject: opts.subject,
+    heading: opts.heading,
+    intro: opts.intro,
+    rows: [...opts.rows, ["Where to find it", "Sign in to Vishnu Wellness and open Monthly Reports."]],
+  });
+  const results = await Promise.allSettled(
+    recipients
+      .filter((r) => r.email.includes("@"))
+      .map((r) => sendEmail(r.email, rendered, `report-${opts.reportId}-${r.id}-${opts.eventTime}`.slice(0, 256))),
+  );
+  const failures = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  failures.forEach((f) => console.error("Report email failed", f.reason));
+  if (failures.length > 0) throw new Error(`${failures.length} report email(s) failed to send.`);
 }
 
 async function loadEmailContext(bookingId: string): Promise<BookingEmailContext | null> {
