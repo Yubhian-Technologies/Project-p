@@ -28,7 +28,7 @@ function parseOptions(children: ReactNode): ParsedOption[] {
   Children.forEach(children, (child) => {
     if (!isValidElement<OptionElementProps>(child)) return;
     options.push({
-      value: child.props.value,
+      value: String(child.props.value),
       label: child.props.children,
       disabled: !!child.props.disabled,
     });

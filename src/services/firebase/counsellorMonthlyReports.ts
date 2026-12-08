@@ -70,6 +70,8 @@ export interface MonthlyStaffReport {
   campusId: string;
   collegeId: string;
   recipientUids: string[];
+  /** "consolidated" for a Head's campus-wide report; absent for a personal monthly report. */
+  reportKind?: "consolidated";
   downloadURL: string;
   storagePath: string;
   fileName: string;
@@ -152,6 +154,7 @@ export async function submitMonthlyStaffReport(
   collegeId: string,
   recipientUids: string[],
   onProgress?: (pct: number) => void,
+  reportKind?: "consolidated",
 ): Promise<MonthlyStaffReport> {
   const recipients = await listMonthlyReportRecipients(campusId, collegeId, uploadedByRole);
   const selectedRecipientUids = [...new Set(recipientUids)];
@@ -165,6 +168,7 @@ export async function submitMonthlyStaffReport(
   const existingReports = (await listMonthlyStaffReportsForUser(uploadedByUid)).filter(
     (report) =>
       report.uploadedByRole === uploadedByRole &&
+      report.reportKind === reportKind &&
       report.campusId === campusId &&
       report.collegeId === collegeId &&
       report.month === month &&
@@ -194,6 +198,7 @@ export async function submitMonthlyStaffReport(
     campusId,
     collegeId,
     recipientUids: selectedRecipientUids,
+    ...(reportKind ? { reportKind } : {}),
     downloadURL,
     storagePath,
     fileName: file.name,
@@ -249,6 +254,7 @@ export async function submitMonthlyStaffReport(
     campusId,
     collegeId,
     recipientUids: selectedRecipientUids,
+    reportKind,
     downloadURL,
     storagePath,
     fileName: file.name,
@@ -363,6 +369,7 @@ function docToReport(id: string, data: Record<string, unknown>): MonthlyStaffRep
     campusId: (data.campusId as string) ?? "",
     collegeId: (data.collegeId as string) ?? "",
     recipientUids: (data.recipientUids as string[]) ?? [],
+    reportKind: data.reportKind === "consolidated" ? "consolidated" : undefined,
     downloadURL: (data.downloadURL as string) ?? "",
     storagePath: (data.storagePath as string) ?? "",
     fileName: (data.fileName as string) ?? "",

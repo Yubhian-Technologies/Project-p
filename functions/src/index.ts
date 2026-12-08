@@ -1393,7 +1393,9 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
     const month = typeof report.month === "number" ? report.month : 1;
     const year = typeof report.year === "number" ? report.year : new Date().getFullYear();
     const monthName = new Date(year, month - 1, 1).toLocaleString("en-IN", { month: "long" });
-    const title = typeof report.title === "string" ? report.title : `Monthly Report — ${monthName} ${year}`;
+    const isConsolidated = report.reportKind === "consolidated";
+    const reportLabel = isConsolidated ? "Consolidated report" : "Monthly report";
+    const title = typeof report.title === "string" ? report.title : `${reportLabel} — ${monthName} ${year}`;
     const validRecipientIds = new Set(validRecipients.map((recipient) => recipient.id));
     await removeStaleReportNotifications(reportId, "staff", validRecipientIds);
     await Promise.all(
@@ -1402,8 +1404,8 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
           recipientId: recipient.id,
           reportId,
           reportKind: "staff",
-          title: "Monthly report shared",
-          message: `${String(report.uploadedBy || "Staff")} shared a monthly report: ${title} (${monthName} ${year}).`,
+          title: `${reportLabel} shared`,
+          message: `${String(report.uploadedBy || "Staff")} shared a ${reportLabel.toLowerCase()}: ${title} (${monthName} ${year}).`,
           eventTime: event.time,
         }),
       ),
@@ -1413,9 +1415,9 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
       {
         reportId,
         eventTime: event.time,
-        subject: `Monthly report shared: ${title}`,
-        heading: "A monthly report was shared with you",
-        intro: `${String(report.uploadedBy || "A staff member")} has shared a monthly report with you.`,
+        subject: `${reportLabel} shared: ${title}`,
+        heading: `A ${reportLabel.toLowerCase()} was shared with you`,
+        intro: `${String(report.uploadedBy || "A staff member")} has shared a ${reportLabel.toLowerCase()} with you.`,
         rows: [["Report", title], ["Period", `${monthName} ${year}`], ["Shared by", String(report.uploadedBy || "Staff")]],
       },
     );

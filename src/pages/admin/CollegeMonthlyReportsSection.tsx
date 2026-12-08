@@ -59,7 +59,13 @@ export function CollegeMonthlyReportsSection() {
       reportCollegeIds.length > 0 ? listMonthlyStaffReportsForReportColleges(profile.uid, reportCollegeIds) : [],
     ])
       .then(([scoped, shared]) => {
-        const byId = new Map([...scoped, ...shared].map((r) => [r.id, r]));
+        // Management and Administration are only here for the Head's consolidated reports.
+        const consolidatedOnly = designation === "management" || designation === "administration";
+        const byId = new Map(
+          [...scoped, ...shared]
+            .filter((r) => !consolidatedOnly || r.reportKind === "consolidated")
+            .map((r) => [r.id, r]),
+        );
         return [...byId.values()].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
       })
       .then((items) => {
@@ -105,7 +111,9 @@ export function CollegeMonthlyReportsSection() {
                 <span className="college-reports__period">{REPORT_MONTH_LABEL(report.month, report.year)}</span>
                 <h3>{report.title}</h3>
                 <p>
-                  {report.uploadedByRole === "head" ? "Head" : "Counsellor"} report · {report.uploadedBy}
+                  {report.reportKind === "consolidated"
+                    ? "Consolidated report"
+                    : report.uploadedByRole === "head" ? "Head report" : "Counsellor report"} · {report.uploadedBy}
                 </p>
               </div>
               <a

@@ -59,7 +59,7 @@ export function ReportRecipientFields({ idPrefix, value, onChange, automatic = f
           disabled={automatic}
           onChange={(e) => onChange({ ...value, enabled: e.target.checked })}
         />
-        Can receive monthly reports
+        Can receive monthly &amp; consolidated reports
       </label>
       {automatic && (
         <p className="logins-management__hint">
@@ -95,8 +95,8 @@ export function ReportRecipientFields({ idPrefix, value, onChange, automatic = f
             </div>
           )}
           <p className="logins-management__hint">
-            They appear in &ldquo;Send this report to&rdquo; for these colleges, and can view (not edit) the reports
-            they&apos;re sent. This doesn&apos;t change what they can manage.
+            They appear in &ldquo;Send this report to&rdquo; (monthly and consolidated reports) for these colleges, are
+            emailed when one is sent to them, and can view (not edit) it. This doesn&apos;t change what they can manage.
           </p>
         </div>
       )}

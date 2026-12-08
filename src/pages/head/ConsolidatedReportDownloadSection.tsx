@@ -10,11 +10,15 @@ import { MultiPhotoInput } from "../../components/common/MultiPhotoInput";
 import { ReportSectionsEditor } from "../../components/reports/ReportSectionsEditor";
 import { ReportStatRowsEditor } from "../../components/reports/ReportStatRowsEditor";
 import { ReportList } from "../../components/reports/ReportList";
+import { ReportRecipientPicker } from "../../components/reports/ReportRecipientPicker";
+import { useRecipientSelection } from "../../hooks/useRecipientSelection";
 import {
-  listMonthlyReportsByCampus,
-  uploadMonthlyReport,
-  type MonthlyReport,
-} from "../../services/firebase/monthlyReports";
+  listMonthlyReportRecipients,
+  listMonthlyStaffReportsForUser,
+  submitMonthlyStaffReport,
+  type MonthlyReportRecipient,
+  type MonthlyStaffReport,
+} from "../../services/firebase/counsellorMonthlyReports";
 import "../../components/reports/MonthlyReportDownload.css";
 import "./ConsolidatedReportDownloadSection.css";
 
@@ -88,11 +92,22 @@ export function ConsolidatedReportDownloadSection() {
   const [success, setSuccess] = useState("");
   const [reportsResult, setReportsResult] = useState<{
     key: string;
-    reports: MonthlyReport[];
+    reports: MonthlyStaffReport[];
     error: string;
   }>({ key: "", reports: [], error: "" });
   const dataKey = `${campusId}:${year}:${monthIdx}`;
-  const reportsKey = `${campusId}:${profileUid}`;
+  const reportsKey = `${campusId}:${collegeId}:${profileUid}`;
+  const [recipientsResult, setRecipientsResult] = useState<{
+    key: string;
+    recipients: MonthlyReportRecipient[];
+    error: string;
+  }>({ key: "", recipients: [], error: "" });
+  const recipientsKey = `${campusId}:${collegeId}`;
+  const recipients = recipientsResult.key === recipientsKey ? recipientsResult.recipients : [];
+  const loadingRecipients = Boolean(campusId && collegeId) && recipientsResult.key !== recipientsKey;
+  const recipientsError = recipientsResult.key === recipientsKey ? recipientsResult.error : "";
+  const { selected: selectedRecipientUids, setSelected: setSelectedRecipientUids } =
+    useRecipientSelection(recipients);
   const data = dataResult.key === dataKey ? dataResult.data : null;
   const loadingData = Boolean(campusId) && dataResult.key !== dataKey;
   const dataError = dataResult.key === dataKey ? dataResult.error : "";
@@ -132,10 +147,10 @@ export function ConsolidatedReportDownloadSection() {
       return;
     }
     try {
-      const campusReports = await listMonthlyReportsByCampus(campusId);
+      const mine = await listMonthlyStaffReportsForUser(profileUid);
       setReportsResult({
         key: reportsKey,
-        reports: campusReports.filter((report) => report.uploadedByUid === profileUid),
+        reports: mine.filter((report) => report.reportKind === "consolidated" && report.campusId === campusId),
         error: "",
       });
     } catch (err) {
@@ -152,12 +167,12 @@ export function ConsolidatedReportDownloadSection() {
     let active = true;
     if (!campusId || !profileUid) return;
 
-    listMonthlyReportsByCampus(campusId)
-      .then((campusReports) => {
+    listMonthlyStaffReportsForUser(profileUid)
+      .then((mine) => {
         if (active) {
           setReportsResult({
             key: reportsKey,
-            reports: campusReports.filter((report) => report.uploadedByUid === profileUid),
+            reports: mine.filter((report) => report.reportKind === "consolidated" && report.campusId === campusId),
             error: "",
           });
         }
@@ -177,6 +192,28 @@ export function ConsolidatedReportDownloadSection() {
       active = false;
     };
   }, [campusId, profileUid, reportsKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!campusId || !collegeId) return;
+    listMonthlyReportRecipients(campusId, collegeId, "head")
+      .then((items) => {
+        if (active) setRecipientsResult({ key: recipientsKey, recipients: items, error: "" });
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load consolidated report recipients:", err);
+        if (active) {
+          setRecipientsResult({
+            key: recipientsKey,
+            recipients: [],
+            error: "Could not load your college's Principal and Vice Principal.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [campusId, collegeId, recipientsKey]);
 
   async function createReportFile(): Promise<{ file: File; monthLabel: string }> {
     if (!data) throw new Error("Campus report data is not ready.");
@@ -210,6 +247,10 @@ export function ConsolidatedReportDownloadSection() {
       setError("Your Head profile must be linked to a campus and college before sharing.");
       return;
     }
+    if (selectedRecipientUids.length === 0) {
+      setError("Select at least one recipient to send this report to.");
+      return;
+    }
     if (
       currentPeriodReport &&
       !window.confirm(
@@ -224,22 +265,25 @@ export function ConsolidatedReportDownloadSection() {
     try {
       const { file, monthLabel } = await createReportFile();
       const title = `Consolidated Report — ${monthLabel}`;
-      await uploadMonthlyReport(
+      await submitMonthlyStaffReport(
         file,
         title,
         monthIdx + 1,
         year,
         profile.displayName || profile.email || "Head",
         profile.uid,
-        undefined,
+        "head",
         campusId,
         collegeId,
+        selectedRecipientUids,
+        undefined,
+        "consolidated",
       );
       await loadReports();
       setSuccess(
         currentPeriodReport
-          ? "The consolidated report was replaced. Management, Administration, and you have been notified."
-          : "The consolidated report was shared. Management, Administration, and you have been notified.",
+          ? "The consolidated report was replaced. The selected recipients have been notified."
+          : "The consolidated report was shared. The selected recipients have been notified.",
       );
     } catch (err) {
       console.error("Consolidated report sharing failed:", err);
@@ -271,8 +315,7 @@ export function ConsolidatedReportDownloadSection() {
       <Card className="monthly-report-download__card">
         <p className="monthly-report-download__intro">
           Campus-wide figures and each counsellor's and Head's activity load automatically for the selected
-          month. Add the narrative and summary figures below, then download or share the same report with
-          Management and Administration.
+          month. Add the narrative and summary figures below, then download the report or send it to the recipients you choose.
         </p>
 
         <div className="monthly-report-download__row">
@@ -280,7 +323,7 @@ export function ConsolidatedReportDownloadSection() {
             <label htmlFor="cr-month">Month</label>
             <Select id="cr-month" value={String(monthIdx)} onChange={(value) => setMonthIdx(Number(value))}>
               {MONTHS.map((month, index) => (
-                <option key={month} value={index}>{month}</option>
+                <option key={month} value={String(index)}>{month}</option>
               ))}
             </Select>
           </div>
@@ -288,7 +331,7 @@ export function ConsolidatedReportDownloadSection() {
             <label htmlFor="cr-year">Year</label>
             <Select id="cr-year" value={String(year)} onChange={(value) => setYear(Number(value))}>
               {YEARS.map((yearOption) => (
-                <option key={yearOption} value={yearOption}>{yearOption}</option>
+                <option key={yearOption} value={String(yearOption)}>{yearOption}</option>
               ))}
             </Select>
           </div>
@@ -387,6 +430,22 @@ export function ConsolidatedReportDownloadSection() {
           <MultiPhotoInput id="cr-photos" files={photos} onChange={setPhotos} disabled={busy} />
         </div>
 
+        <ReportRecipientPicker
+          options={recipients}
+          selectedUids={selectedRecipientUids}
+          onChange={setSelectedRecipientUids}
+          disabled={busy}
+          message={
+            loadingRecipients
+              ? { text: "Loading recipients for your college…" }
+              : recipientsError
+                ? { text: recipientsError, alert: true }
+                : undefined
+          }
+          emptyMessage="No Principal or Vice Principal is assigned to your college."
+          requireOne
+        />
+
         <div className="monthly-report-download__field">
           <label htmlFor="cr-format">Download / share format</label>
           <Select id="cr-format" value={format} onChange={(value) => setFormat(value as Format)}>
@@ -404,14 +463,17 @@ export function ConsolidatedReportDownloadSection() {
           </Button>
           <Button
             type="button"
-            disabled={busy || loadingData || loadingReports || Boolean(reportsError) || !data}
+            disabled={
+              busy || loadingData || loadingReports || loadingRecipients || Boolean(reportsError) ||
+              !data || selectedRecipientUids.length === 0
+            }
             onClick={handleShare}
           >
             {status === "sharing"
               ? currentPeriodReport ? "Resharing report…" : "Sharing report…"
               : currentPeriodReport
                 ? "Reshare Consolidated Report"
-                : "Share with Management & Administration"}
+                : "Send Consolidated Report"}
           </Button>
         </div>
       </Card>

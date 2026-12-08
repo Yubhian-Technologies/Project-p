@@ -61,7 +61,8 @@ function HeadMonthlyReportWorkspace() {
     }
     setLoadingReports(true);
     try {
-      setReports(await listMonthlyStaffReportsForUser(profile.uid));
+      // Consolidated reports are listed in their own tab, not as personal reports.
+      setReports((await listMonthlyStaffReportsForUser(profile.uid)).filter((report) => !report.reportKind));
       setReportsError("");
     } catch (err) {
       console.error("Failed to load Head monthly reports:", err);
