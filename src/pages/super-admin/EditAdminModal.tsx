@@ -13,13 +13,18 @@ import type { Campus } from "../../types/campus";
 import type { College } from "../../types/college";
 import type { AdminDesignation, AdminSectionId, UserProfile } from "../../types/user";
 import { ReportRecipientFields } from "./ReportRecipientFields";
+import { ConsolidatedRecipientFields } from "./ConsolidatedRecipientFields";
 import {
+  NO_CONSOLIDATED_RECIPIENT,
+  consolidatedRecipientAccessFields,
+  consolidatedRecipientIsIncomplete,
+  consolidatedRecipientValueFrom,
   NO_REPORT_RECIPIENT,
   reportRecipientAccessFields,
   reportRecipientIsIncomplete,
   reportRecipientValueFrom,
 } from "./reportRecipient";
-import type { ReportRecipientValue } from "./reportRecipient";
+import type { ConsolidatedRecipientValue, ReportRecipientValue } from "./reportRecipient";
 import "./LoginsManagementSection.css";
 import "./AdminsManagementSection.css";
 
@@ -41,6 +46,9 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
   const [collegeIds, setCollegeIds] = useState<string[]>(admin.adminAccess?.collegeIds ?? []);
   const [reportRecipient, setReportRecipient] = useState<ReportRecipientValue>(
     reportRecipientValueFrom(admin.adminAccess),
+  );
+  const [consolidatedRecipient, setConsolidatedRecipient] = useState<ConsolidatedRecipientValue>(
+    consolidatedRecipientValueFrom(admin.adminAccess),
   );
   const [sections, setSections] = useState<AdminSectionId[]>(
     admin.adminAccess?.sections ?? ADMIN_SECTIONS.map((s) => s.id),
@@ -91,6 +99,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
     setDesignation(next);
     if (next === "principal" || next === "vice-principal") {
       setReportRecipient(NO_REPORT_RECIPIENT);
+      setConsolidatedRecipient(NO_CONSOLIDATED_RECIPIENT);
       setSections((prev) => prev.filter((s) => s !== "monthly-reports"));
     }
   }
@@ -113,6 +122,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
           ...(designation ? { designation } : {}),
           ...(scope === "campuses" ? { campusIds, ...(collegeIds.length > 0 ? { collegeIds } : {}) } : {}),
           ...reportRecipientAccessFields(effectiveReportRecipient),
+          ...consolidatedRecipientAccessFields(effectiveConsolidatedRecipient),
           sections,
         },
       });
@@ -133,6 +143,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
   // Principal / Vice Principal receive their assigned colleges' reports by
   // default, so the optional report-recipient setting never applies to them.
   const effectiveReportRecipient = isPrincipalOrVp ? NO_REPORT_RECIPIENT : reportRecipient;
+  const effectiveConsolidatedRecipient = isPrincipalOrVp ? NO_CONSOLIDATED_RECIPIENT : consolidatedRecipient;
 
   // Why Save is unavailable, in plain words — shown under the button so a
   // disabled button is never a mystery. null = the form can be saved.
@@ -141,9 +152,11 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
       ? "Under Access, pick at least one campus and one college."
       : reportRecipientIsIncomplete(effectiveReportRecipient)
         ? "Pick at least one campus and college to receive reports from, or untick “Can receive monthly reports”."
-        : sections.length === 0
-          ? "Tick at least one visible section."
-          : null;
+        : consolidatedRecipientIsIncomplete(effectiveConsolidatedRecipient)
+          ? "Pick at least one campus to receive consolidated reports from, or untick “Can receive consolidated reports”."
+          : sections.length === 0
+            ? "Tick at least one visible section."
+            : null;
   const canSubmit = !saving && saveBlockedReason === null;
 
   return (
@@ -236,6 +249,7 @@ export function EditAdminModal({ admin, onClose, onSaved }: EditAdminModalProps)
           </div>
         )}
         <ReportRecipientFields idPrefix="edit-admin" value={reportRecipient} onChange={setReportRecipient} automatic={isPrincipalOrVp} />
+        <ConsolidatedRecipientFields idPrefix="edit-admin" value={consolidatedRecipient} onChange={setConsolidatedRecipient} disabled={isPrincipalOrVp} />
         <div className="logins-management__field">
           <span className="logins-management__label">Visible sections</span>
           <div className="admins-management__section-checklist">

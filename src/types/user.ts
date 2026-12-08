@@ -35,6 +35,9 @@ export interface AdminAccess {
       those colleges were picked from, so the picker can be restored on edit. */
   reportCampusIds?: string[];
   reportCollegeIds?: string[];
+  /** Campuses whose Head-shared consolidated (campus-wide) reports this admin can be
+      sent and can view (read-only). Separate from the monthly-report setting above. */
+  consolidatedReportCampusIds?: string[];
   sections: AdminSectionId[]; // "campuses" only valid here when scope === "global"
 }
 
@@ -97,7 +100,10 @@ export interface UserProfile {
   // for those campuses, while retaining their individual counsellor work.
   headCampusIds?: string[];
   studentOrProfessional?: "student" | "professional";
-  // Student-only. Auto-derived at creation time from the email's own  // local-part (e.g. "23pa1a04a0@vishnu.edu.in" -> "23PA1A04A0") — never  // typed separately during import/creation — but editable afterward via  // Edit User, in case a particular email doesn't follow that pattern.
+  // Student-only. Auto-derived at creation time from the email's own
+  // local-part (e.g. "23pa1a04a0@vishnu.edu.in" -> "23PA1A04A0") — never
+  // typed separately during import/creation — but editable afterward via
+  // Edit User, in case a particular email doesn't follow that pattern.
   registerNumber?: string;
   yearOrBatch?: string; // e.g. "2nd Year" or "2022-2026" — student-only, free text. Shown to users as "Batch".
   admissionType?: "regular" | "lateral"; // student-only

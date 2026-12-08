@@ -185,16 +185,28 @@ interface AdminAccessInput {
   designation?: string; // capability preset that also affects role-specific access rules
   reportCampusIds?: string[]; // colleges (and their campuses) whose staff monthly reports this admin receives
   reportCollegeIds?: string[];
+  consolidatedReportCampusIds?: string[]; // campuses whose consolidated reports this admin receives
 }
 
 // reportCollegeIds/reportCampusIds only grant read access to reports shared
 // with the admin, so — unlike collegeIds — they're allowed for any designation
 // and any scope; they just have to name real colleges within the named campuses.
 async function validateReportRecipientAccess(adminAccess: AdminAccessInput): Promise<void> {
-  const { reportCampusIds, reportCollegeIds } = adminAccess;
-  if (reportCampusIds === undefined && reportCollegeIds === undefined) return;
+  const { reportCampusIds, reportCollegeIds, consolidatedReportCampusIds } = adminAccess;
   const isIdList = (v: unknown): v is string[] =>
     Array.isArray(v) && v.length > 0 && v.every((id) => typeof id === "string" && id.length > 0);
+  if (consolidatedReportCampusIds !== undefined) {
+    if (!isIdList(consolidatedReportCampusIds)) {
+      throw new HttpsError("invalid-argument", "Pick at least one campus to receive consolidated reports from.");
+    }
+    const campusDocs = await Promise.all(
+      consolidatedReportCampusIds.map((id) => db.collection("campuses").doc(id).get()),
+    );
+    if (campusDocs.some((d) => !d.exists)) {
+      throw new HttpsError("invalid-argument", "Every consolidated report campus must exist.");
+    }
+  }
+  if (reportCampusIds === undefined && reportCollegeIds === undefined) return;
   if (!isIdList(reportCampusIds) || !isIdList(reportCollegeIds)) {
     throw new HttpsError("invalid-argument", "Pick at least one campus and one college to receive reports from.");
   }
@@ -1301,8 +1313,16 @@ function isStaffReportRecipient(
   authorRole: unknown,
   campusId: string,
   collegeId: string,
+  reportKind?: unknown,
 ): boolean {
   if (!recipient) return false;
+  // A consolidated report is campus-wide: only admins a Super Admin enabled for
+  // this campus (consolidatedReportCampusIds) can receive it — no Head, Principal or VP.
+  if (reportKind === "consolidated") {
+    const campusIds = (recipient.adminAccess as { consolidatedReportCampusIds?: string[] } | undefined)
+      ?.consolidatedReportCampusIds;
+    return recipient.role === "admin" && campusIds?.includes(campusId) === true;
+  }
   // A Head oversees every college on their campus, so any Head of the campus is
   // a valid recipient — their login's own college field doesn't matter here.
   if (authorRole === "counsellor" && recipient.role === "head") {
@@ -1387,7 +1407,7 @@ export const notifyMonthlyStaffReportRecipients = onDocumentWritten(
     }
 
     const validRecipients = recipientSnaps.filter((recipientSnap) =>
-      isStaffReportRecipient(recipientSnap.data(), uploadedByRole, campusId, collegeId),
+      isStaffReportRecipient(recipientSnap.data(), uploadedByRole, campusId, collegeId, report.reportKind),
     );
 
     const month = typeof report.month === "number" ? report.month : 1;

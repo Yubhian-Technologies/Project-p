@@ -196,7 +196,7 @@ export function ConsolidatedReportDownloadSection() {
   useEffect(() => {
     let active = true;
     if (!campusId || !collegeId) return;
-    listMonthlyReportRecipients(campusId, collegeId, "head")
+    listMonthlyReportRecipients(campusId, collegeId, "head", "consolidated")
       .then((items) => {
         if (active) setRecipientsResult({ key: recipientsKey, recipients: items, error: "" });
       })
@@ -206,7 +206,7 @@ export function ConsolidatedReportDownloadSection() {
           setRecipientsResult({
             key: recipientsKey,
             recipients: [],
-            error: "Could not load your college's Principal and Vice Principal.",
+            error: "Could not load the admins who can receive consolidated reports.",
           });
         }
       });
@@ -442,7 +442,7 @@ export function ConsolidatedReportDownloadSection() {
                 ? { text: recipientsError, alert: true }
                 : undefined
           }
-          emptyMessage="No Principal or Vice Principal is assigned to your college."
+          emptyMessage="No admin has been enabled to receive consolidated reports for your campus yet. Please ask a Super Admin to enable one, and then you can share this report."
           requireOne
         />
 

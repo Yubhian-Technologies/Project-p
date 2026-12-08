@@ -1363,7 +1363,13 @@ service cloud.firestore {
         (isRole('head') &&
          resource.data.campusId == myProfile().campusId &&
          request.auth.uid in resource.data.get('recipientUids', [])) ||
-        monthlyReportAdminCanAccessCollege(resource.data.campusId, resource.data.collegeId)
+        monthlyReportAdminCanAccessCollege(resource.data.campusId, resource.data.collegeId) ||
+        // A consolidated (campus-wide) report: only an admin a Super Admin enabled for
+        // this campus, and only when the Head addressed it to them.
+        (resource.data.get('reportKind', '') == 'consolidated' &&
+         isRole('admin') && 'adminAccess' in myProfile() &&
+         resource.data.campusId in myProfile().adminAccess.get('consolidatedReportCampusIds', []) &&
+         request.auth.uid in resource.data.get('recipientUids', []))
       );
       allow create: if (isRole('counsellor') || isRole('head'))
                     && request.resource.data.uploadedByRole == myRole()

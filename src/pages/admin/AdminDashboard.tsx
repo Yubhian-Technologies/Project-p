@@ -153,7 +153,9 @@ export function AdminDashboard() {
   // (any designation) get the same read-only "Monthly Reports" tab a
   // Principal/VP has.
   const receivesStaffReports =
-    profile?.role === "admin" && (profile.adminAccess?.reportCollegeIds?.length ?? 0) > 0;
+    profile?.role === "admin" &&
+    ((profile.adminAccess?.reportCollegeIds?.length ?? 0) > 0 ||
+      (profile.adminAccess?.consolidatedReportCampusIds?.length ?? 0) > 0);
   const isAdministration =
     profile?.role === "admin" && profile.adminAccess?.designation === "administration";
   const hasAdministrationAssignment =

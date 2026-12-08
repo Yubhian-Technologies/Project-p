@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../hooks/useAuth";
 import {
+  listConsolidatedReportsForRecipient,
   listMonthlyStaffReportsForRecipient,
   listMonthlyStaffReportsForReportColleges,
   type MonthlyStaffReport,
@@ -30,6 +31,8 @@ export function CollegeMonthlyReportsSection() {
     designation === "principal" || designation === "vice-principal" || designation === "administration";
   const reportCollegeIds = profile?.adminAccess?.reportCollegeIds ?? [];
   const reportCollegeKey = reportCollegeIds.join(",");
+  const consolidatedCampusIds = profile?.adminAccess?.consolidatedReportCampusIds ?? [];
+  const consolidatedCampusKey = consolidatedCampusIds.join(",");
   const scopeKey = `${campusIds.join(",")}|${collegeIds.join(",")}`;
   const [campusKey, collegeKey] = scopeKey.split("|");
   const scopes = useMemo(
@@ -57,13 +60,15 @@ export function CollegeMonthlyReportsSection() {
     Promise.all([
       usesCollegeScope && scopes.length > 0 ? listMonthlyStaffReportsForRecipient(profile.uid, scopes) : [],
       reportCollegeIds.length > 0 ? listMonthlyStaffReportsForReportColleges(profile.uid, reportCollegeIds) : [],
+      consolidatedCampusIds.length > 0 ? listConsolidatedReportsForRecipient(profile.uid, consolidatedCampusIds) : [],
     ])
-      .then(([scoped, shared]) => {
-        // Management and Administration are only here for the Head's consolidated reports.
-        const consolidatedOnly = designation === "management" || designation === "administration";
+      .then(([scoped, shared, consolidated]) => {
+        // Consolidated reports are shown only to admins enabled for them; the monthly
+        // queries can also return one addressed to a college-scoped admin, so drop those.
+        const canSeeConsolidated = consolidatedCampusIds.length > 0;
         const byId = new Map(
-          [...scoped, ...shared]
-            .filter((r) => !consolidatedOnly || r.reportKind === "consolidated")
+          [...scoped, ...shared, ...consolidated]
+            .filter((r) => r.reportKind !== "consolidated" || canSeeConsolidated)
             .map((r) => [r.id, r]),
         );
         return [...byId.values()].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
@@ -86,7 +91,7 @@ export function CollegeMonthlyReportsSection() {
       active = false;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.uid, scopes, reportCollegeKey, usesCollegeScope]);
+  }, [profile?.uid, scopes, reportCollegeKey, consolidatedCampusKey, usesCollegeScope]);
 
   return (
     <section className="college-reports">

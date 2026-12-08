@@ -94,12 +94,13 @@ export async function listMonthlyReportRecipients(
   campusId: string,
   collegeId: string,
   authorRole: MonthlyReportAuthorRole,
+  reportKind?: "consolidated",
 ): Promise<MonthlyReportRecipient[]> {
   const [headsRes, adminsRes] = await Promise.all([
-    authorRole === "counsellor" ? listUsersByRole("head") : Promise.resolve({ users: [], lastDoc: null, hasMore: false }),
+    authorRole === "counsellor" && !reportKind ? listUsersByRole("head") : Promise.resolve({ users: [], lastDoc: null, hasMore: false }),
     listUsersByRole("admin"),
   ]);
-  return buildMonthlyReportRecipients(headsRes.users ?? headsRes, adminsRes.users ?? adminsRes, campusId, collegeId);
+  return buildMonthlyReportRecipients(headsRes.users ?? headsRes, adminsRes.users ?? adminsRes, campusId, collegeId, reportKind);
 }
 
 /** The recipient list for one college, from already-loaded Head and Admin profiles. */
@@ -108,7 +109,26 @@ export function buildMonthlyReportRecipients(
   admins: UserProfile[],
   campusId: string,
   collegeId: string,
+  reportKind?: "consolidated",
 ): MonthlyReportRecipient[] {
+  // A consolidated report is campus-wide: offered only to admins a Super Admin
+  // enabled for this campus — never to Heads, Principals or Vice Principals.
+  if (reportKind === "consolidated") {
+    return admins
+      .filter(
+        (admin) =>
+          admin.uid &&
+          (admin.displayName || admin.email) &&
+          admin.active !== false &&
+          admin.adminAccess?.consolidatedReportCampusIds?.includes(campusId),
+      )
+      .map((admin) => ({
+        uid: admin.uid,
+        name: admin.displayName || admin.email,
+        role: recipientRoleOf(admin.adminAccess?.designation),
+        defaultSelected: false,
+      }));
+  }
   const headRecipients: MonthlyReportRecipient[] = heads
     .filter((head) => head.campusId === campusId && head.active !== false)
     .map((head) => ({
@@ -156,7 +176,7 @@ export async function submitMonthlyStaffReport(
   onProgress?: (pct: number) => void,
   reportKind?: "consolidated",
 ): Promise<MonthlyStaffReport> {
-  const recipients = await listMonthlyReportRecipients(campusId, collegeId, uploadedByRole);
+  const recipients = await listMonthlyReportRecipients(campusId, collegeId, uploadedByRole, reportKind);
   const selectedRecipientUids = [...new Set(recipientUids)];
   if (
     selectedRecipientUids.length === 0 ||
@@ -329,6 +349,33 @@ export async function listMonthlyStaffReportsForRecipient(
         ),
       ),
     ]),
+  );
+  const byId = new Map<string, MonthlyStaffReport>();
+  for (const snapshot of snapshots) {
+    snapshot.docs.forEach((d) => byId.set(d.id, docToReport(d.id, d.data())));
+  }
+  return sortByUploadedAtDesc([...byId.values()]);
+}
+
+/** Consolidated reports addressed to this admin for the campuses they were enabled for
+    (adminAccess.consolidatedReportCampusIds). One query per campus so the read rule can
+    be proven from the query. */
+export async function listConsolidatedReportsForRecipient(
+  uid: string,
+  campusIds: string[],
+): Promise<MonthlyStaffReport[]> {
+  const reports = collection(db, COLLECTION);
+  const snapshots = await Promise.all(
+    [...new Set(campusIds)].map((campusId) =>
+      getDocs(
+        query(
+          reports,
+          where("campusId", "==", campusId),
+          where("reportKind", "==", "consolidated"),
+          where("recipientUids", "array-contains", uid),
+        ),
+      ),
+    ),
   );
   const byId = new Map<string, MonthlyStaffReport>();
   for (const snapshot of snapshots) {

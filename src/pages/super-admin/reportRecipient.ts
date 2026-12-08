@@ -27,3 +27,27 @@ export function reportRecipientIsIncomplete(value: ReportRecipientValue): boolea
 
 /** The "nothing chosen" value — used when the option doesn't apply. */
 export const NO_REPORT_RECIPIENT: ReportRecipientValue = { enabled: false, campusIds: [], collegeIds: [] };
+
+/** "Can receive consolidated reports" — a consolidated report covers a whole campus,
+    so only campuses are picked (no colleges). */
+export interface ConsolidatedRecipientValue {
+  enabled: boolean;
+  campusIds: string[];
+}
+
+export function consolidatedRecipientValueFrom(access: AdminAccess | undefined): ConsolidatedRecipientValue {
+  const campusIds = access?.consolidatedReportCampusIds ?? [];
+  return { enabled: campusIds.length > 0, campusIds };
+}
+
+export function consolidatedRecipientAccessFields(
+  value: ConsolidatedRecipientValue,
+): Pick<AdminAccess, "consolidatedReportCampusIds"> {
+  return value.enabled && value.campusIds.length > 0 ? { consolidatedReportCampusIds: value.campusIds } : {};
+}
+
+export function consolidatedRecipientIsIncomplete(value: ConsolidatedRecipientValue): boolean {
+  return value.enabled && value.campusIds.length === 0;
+}
+
+export const NO_CONSOLIDATED_RECIPIENT: ConsolidatedRecipientValue = { enabled: false, campusIds: [] };
